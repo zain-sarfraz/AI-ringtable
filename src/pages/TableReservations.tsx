@@ -280,13 +280,30 @@ export default function TableReservations() {
             customer_name?: string | null;
             table_number?: string;
         };
-        orders?: { id: string }[];
+        orders?: { id: string; status?: string }[];
         totals?: { order_count?: number; total_amount?: number };
     };
     type FloorTableState = RestaurantTable & {
         occupied?: boolean;
         sessions?: FloorBill[];
     };
+
+    const CLOSED_FLOOR_STATUSES = new Set([
+        "cancelled",
+        "delivered",
+        "completed",
+    ]);
+
+    const billHasActiveOrder = (bill?: FloorBill | null) => {
+        const orders = bill?.orders || [];
+        return orders.some((o) => {
+            const status = String(o?.status || "").toLowerCase();
+            return Boolean(o?.id) && !CLOSED_FLOOR_STATUSES.has(status);
+        });
+    };
+
+    const sessionsHaveActiveOrder = (bills?: FloorBill[] | null) =>
+        (bills || []).some((b) => billHasActiveOrder(b));
 
     const [tables, setTables] = useState<RestaurantTable[]>([]);
     const [floorTables, setFloorTables] = useState<FloorTableState[]>([]);
@@ -517,15 +534,28 @@ export default function TableReservations() {
 
     const loadFloorTables = useCallback(async () => {
         if (!restaurantId) return;
+        // Scope to this restaurant so sibling-branch tables don't appear as
+        // non-editable Occupied cards on the manage floor grid.
         const r = await fetch(
-            `${API}/restaurants/${restaurantId}/floor-tables`,
+            `${API}/restaurants/${restaurantId}/floor-tables?scope=restaurant`,
             { headers: authHeader() },
         );
         if (!r.ok) return;
         const json = await r.json();
-        const list: FloorTableState[] = json.tables || [];
-        const extras: FloorTableState[] = (json.unmatched_sessions || []).map(
-            (bill: FloorBill, idx: number) => ({
+        const list: FloorTableState[] = (json.tables || []).map(
+            (t: FloorTableState) => {
+                const sessions = t.sessions || [];
+                const occupied = sessionsHaveActiveOrder(sessions);
+                return {
+                    ...t,
+                    occupied,
+                    sessions: occupied ? sessions : [],
+                };
+            },
+        );
+        const extras: FloorTableState[] = (json.unmatched_sessions || [])
+            .filter((bill: FloorBill) => billHasActiveOrder(bill))
+            .map((bill: FloorBill, idx: number) => ({
                 id: `session-${bill.session?.id || idx}`,
                 table_number: bill.session?.table_number || `Open ${idx + 1}`,
                 capacity: 0,
@@ -534,8 +564,7 @@ export default function TableReservations() {
                 is_active: true,
                 occupied: true,
                 sessions: [bill],
-            }),
-        );
+            }));
         const tableKey = (value?: string | null) =>
             String(value || "")
                 .trim()
@@ -1090,13 +1119,9 @@ export default function TableReservations() {
         return map;
     }, [floorTables]);
 
-    const displayTables = useMemo(() => {
-        const catalogIds = new Set(tables.map((t) => t.id));
-        const extras = floorTables.filter(
-            (t) => !catalogIds.has(t.id) && t.occupied,
-        );
-        return [...tables, ...extras];
-    }, [tables, floorTables]);
+    // Manage grid = this restaurant's catalog only. Occupancy comes from floor.
+    // (Previously sibling/orphan floor rows like "Table 2" appeared without CRUD.)
+    const displayTables = useMemo(() => tables, [tables]);
 
     const activeTables = tables.filter((t) => t.is_active);
     const totalCapacity = activeTables.reduce((s, t) => s + t.capacity, 0);
@@ -2490,21 +2515,28 @@ export default function TableReservations() {
                         {displayTables.map((t) => {
                             const floor =
                                 floorById.get(t.id) || (t as FloorTableState);
-                            const bills = floor.sessions || [];
-                            const occupied = Boolean(
-                                floor.occupied || bills.length || t.occupied,
+                            const bills = (floor.sessions || []).filter((b) =>
+                                billHasActiveOrder(b),
                             );
+                            const occupied = sessionsHaveActiveOrder(bills);
                             const isCleaning = Boolean(
                                 t.cleaning_since || (floor as any).cleaning_since || t.status === "cleaning",
                             );
-                            const isReserved = t.status === "reserved";
+                            const isReserved =
+                                !occupied && t.status === "reserved";
                             const guest = bills[0]?.session?.customer_name;
                             const orderCount = bills.reduce(
                                 (n, b) =>
                                     n +
-                                    (b.orders?.length ||
-                                        b.totals?.order_count ||
-                                        0),
+                                    (b.orders?.filter((o) => {
+                                        const status = String(
+                                            o?.status || "",
+                                        ).toLowerCase();
+                                        return (
+                                            Boolean(o?.id) &&
+                                            !CLOSED_FLOOR_STATUSES.has(status)
+                                        );
+                                    }).length || 0),
                                 0,
                             );
                             const billTotal = bills.reduce(
@@ -2512,7 +2544,7 @@ export default function TableReservations() {
                                     n + Number(b.totals?.total_amount || 0),
                                 0,
                             );
-                            const isCatalog = tables.some((c) => c.id === t.id);
+                            const isCatalog = true;
                             return (
                                 <div
                                     key={t.id}

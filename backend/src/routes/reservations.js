@@ -198,7 +198,7 @@ router.patch(
   }
 );
 
-/** DELETE /api/tables/:tableId — requires tables.manage (receptionist blocked) */
+/** DELETE /api/tables/:tableId — hard delete (related FKs use ON DELETE SET NULL) */
 router.delete(
   "/tables/:tableId",
   optionalAuth, requireAuth,
@@ -208,9 +208,7 @@ router.delete(
     if (error) return error;
     try {
       const knex = getKnex();
-      await knex("restaurant_tables")
-        .where({ id: row.id })
-        .update({ is_active: false, updated_at: new Date() });
+      await knex("restaurant_tables").where({ id: row.id }).del();
       return res.json({ success: true });
     } catch (e) {
       return res.status(500).json({ error: e.message });

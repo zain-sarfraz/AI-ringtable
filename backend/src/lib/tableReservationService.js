@@ -431,7 +431,9 @@ export function diningOccupancyBlocksSlot(startTime, slotDurationHours = 1, now 
   return reqStart < win.e && reqEnd > win.s;
 }
 
-/** Tables currently occupied by unpaid dine-in guests (stay booked until the bill is paid). */
+const CLOSED_DINING_STATUSES = ["cancelled", "delivered", "completed"];
+
+/** Tables currently occupied by active (non-closed) dine-in orders. */
 export async function getOccupiedDiningTableIds(knex, restaurantId) {
   const familyIds = await resolveRestaurantFamilyIds(knex, restaurantId);
   const ids = familyIds.length ? familyIds : restaurantId ? [restaurantId] : [];
@@ -447,16 +449,28 @@ export async function getOccupiedDiningTableIds(knex, restaurantId) {
     if (match) occupied.add(match.id);
   };
 
+  // Open sessions only occupy a table when they still have an active order.
   const openSessions = await knex("table_sessions")
     .whereIn("restaurant_id", ids)
     .andWhere({ status: "open" })
-    .select("table_id", "table_number");
-  for (const s of openSessions) mark(s.table_id, s.table_number);
+    .select("id", "table_id", "table_number");
+  if (openSessions.length) {
+    const sessionIds = openSessions.map((s) => s.id);
+    const activeBySession = await knex("orders")
+      .whereIn("table_session_id", sessionIds)
+      .whereNotIn("status", CLOSED_DINING_STATUSES)
+      .select("table_session_id")
+      .groupBy("table_session_id");
+    const activeSessionIds = new Set(activeBySession.map((r) => r.table_session_id));
+    for (const s of openSessions) {
+      if (activeSessionIds.has(s.id)) mark(s.table_id, s.table_number);
+    }
+  }
 
   const unpaid = await knex("orders")
     .whereIn("restaurant_id", ids)
     .where({ fulfillment_type: "dine_in" })
-    .whereNotIn("status", ["cancelled", "delivered"])
+    .whereNotIn("status", CLOSED_DINING_STATUSES)
     .where((qb) => {
       qb.whereNull("payment_status").orWhereNot("payment_status", "paid");
     })

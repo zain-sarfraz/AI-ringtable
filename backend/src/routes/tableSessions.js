@@ -73,18 +73,40 @@ function syntheticBillFromOrders(orders, itemsByOrder, table) {
   };
 }
 
+function assertRestaurantAccess(req, res, restaurantId) {
+  if (!restaurantId) return res.status(404).json({ error: "Not found" });
+  const roles = req.user?.roles ?? [];
+  if (roles.includes("super_admin") || roles.includes("admin")) return null;
+  const allowed = req.user?.restaurantIds ?? [];
+  if (allowed.includes(restaurantId)) return null;
+  return res.status(403).json({ error: "Forbidden – not a member of this restaurant" });
+}
+
+function shouldScopeFloorToSingleRestaurant(req) {
+  const roles = req.user?.roles ?? [];
+  // Branch staff must only see their membership restaurant — not HQ + all siblings.
+  if (roles.includes("staff") && !roles.some((r) => ["super_admin", "admin", "manager"].includes(r))) {
+    return true;
+  }
+  return String(req.query.scope || "").toLowerCase() === "restaurant";
+}
+
 /** GET /api/restaurants/:id/floor-tables — catalog + open bills for staff floor view */
 router.get("/restaurants/:id/floor-tables", optionalAuth, requireAuth, async (req, res) => {
   try {
     const knex = getKnex();
     const restaurantId = req.params.id;
+    const denied = assertRestaurantAccess(req, res, restaurantId);
+    if (denied) return denied;
     try {
       const { reconcileReservationAvailability } = await import("../lib/tableReservationService.js");
       await reconcileReservationAvailability(knex, restaurantId);
     } catch (err) {
       console.warn("[floor-tables] reservation reconcile notice:", err?.message || err);
     }
-    const familyIds = await resolveRestaurantFamilyIds(knex, restaurantId);
+    const familyIds = shouldScopeFloorToSingleRestaurant(req)
+      ? [restaurantId]
+      : await resolveRestaurantFamilyIds(knex, restaurantId);
 
     const tables = await knex("restaurant_tables")
       .whereIn("restaurant_id", familyIds)
@@ -122,7 +144,7 @@ router.get("/restaurants/:id/floor-tables", optionalAuth, requireAuth, async (re
     const orphanOrders = await knex("orders")
       .whereIn("restaurant_id", familyIds)
       .where({ fulfillment_type: "dine_in" })
-      .whereNotIn("status", ["cancelled", "delivered"])
+      .whereNotIn("status", CLOSED_ORDER_STATUSES)
       .where(function () {
         this.whereNotNull("table_id").orWhereNotNull("table_number");
       })
@@ -160,6 +182,14 @@ router.get("/restaurants/:id/floor-tables", optionalAuth, requireAuth, async (re
       }
     }
 
+    const billHasActiveOrder = (bill) => {
+      const orders = Array.isArray(bill?.orders) ? bill.orders : [];
+      return orders.some((o) => {
+        const status = String(o?.status || "").toLowerCase();
+        return status && !CLOSED_ORDER_STATUSES.includes(status);
+      });
+    };
+
     const floor = tables.map((table) => {
       const byId = billsByTableId.get(table.id) || [];
       const byNum = billsByNumber.get(tableKey(table.table_number)) || [];
@@ -167,6 +197,8 @@ router.get("/restaurants/:id/floor-tables", optionalAuth, requireAuth, async (re
       for (const bill of [...byId, ...byNum]) {
         const sid = bill.session?.id;
         if (!sid || usedSessionIds.has(sid)) continue;
+        // Empty open sessions / closed-only bills do not occupy a table.
+        if (!billHasActiveOrder(bill)) continue;
         usedSessionIds.add(sid);
         merged.push(bill);
       }
@@ -636,7 +668,7 @@ router.get("/staff/dashboard", optionalAuth, requireAuth, async (req, res) => {
   }
 });
 
-/** GET /api/staff/active-orders?restaurant_id= */
+/** GET /api/staff/active-orders?restaurant_id=&scope=active|completed */
 router.get("/staff/active-orders", optionalAuth, requireAuth, async (req, res) => {
   try {
     const knex = getKnex();
@@ -644,6 +676,35 @@ router.get("/staff/active-orders", optionalAuth, requireAuth, async (req, res) =
     if (!restaurantId) {
       return res.status(400).json({ error: "restaurant_id is required" });
     }
+    const scope = String(req.query.scope || "active").toLowerCase();
+    const completedScope = scope === "completed" || scope === "closed";
+
+    // Completed / cancelled tickets for this waiter (history tab)
+    if (completedScope) {
+      const closed = await knex("orders")
+        .where({ taken_by: req.user.id, restaurant_id: restaurantId })
+        .whereIn("status", CLOSED_ORDER_STATUSES)
+        .orderBy("updated_at", "desc")
+        .limit(100);
+      const ids = closed.map((o) => o.id);
+      const items = ids.length
+        ? await knex("order_items").whereIn("order_id", ids).orderBy("created_at", "asc")
+        : [];
+      const byOrder = {};
+      for (const it of items) {
+        if (!byOrder[it.order_id]) byOrder[it.order_id] = [];
+        byOrder[it.order_id].push(it);
+      }
+      return res.json({
+        orders: closed.map((o) => ({
+          ...o,
+          items: byOrder[o.id] || [],
+          sitting_order_ids: [o.id],
+          sitting_count: 1,
+        })),
+      });
+    }
+
     // Waiter's own open tickets for this restaurant only (no HQ/branch bleed)
     const mine = await knex("orders")
       .where({ taken_by: req.user.id, restaurant_id: restaurantId })

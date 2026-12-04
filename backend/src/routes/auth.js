@@ -20,6 +20,7 @@ function requireManagement(req, res, next) {
 /**
  * Pick a primary restaurant for login context.
  * Same email may belong to multiple restaurants — do not delete other memberships.
+ * Staff portal users prefer a staff membership so branch waiters land on their branch.
  */
 async function resolvePrimaryRestaurantId(knex, userId, roleNames) {
   if ((roleNames || []).includes("super_admin")) return null;
@@ -27,6 +28,22 @@ async function resolvePrimaryRestaurantId(knex, userId, roleNames) {
   const memberships = await knex("restaurant_members").where({ user_id: userId }).select("*");
   if (!memberships.length) return null;
   if (memberships.length === 1) return memberships[0].restaurant_id;
+
+  const byCreatedAsc = (a, b) => {
+    const aTime = a.created_at ? new Date(a.created_at).getTime() : 0;
+    const bTime = b.created_at ? new Date(b.created_at).getTime() : 0;
+    return aTime - bTime;
+  };
+
+  // Prefer staff membership for staff-role accounts (branch waiters).
+  if ((roleNames || []).includes("staff")) {
+    const staffMemberships = memberships.filter((m) => m.member_role === "staff");
+    if (staffMemberships.length === 1) return staffMemberships[0].restaurant_id;
+    if (staffMemberships.length > 1) {
+      staffMemberships.sort(byCreatedAsc);
+      return staffMemberships[0].restaurant_id;
+    }
+  }
 
   const rank = (role) => {
     if (role === "owner") return 0;
@@ -38,12 +55,29 @@ async function resolvePrimaryRestaurantId(knex, userId, roleNames) {
   memberships.sort((a, b) => {
     const byRole = rank(a.member_role) - rank(b.member_role);
     if (byRole !== 0) return byRole;
-    const aTime = a.created_at ? new Date(a.created_at).getTime() : 0;
-    const bTime = b.created_at ? new Date(b.created_at).getTime() : 0;
-    return aTime - bTime;
+    return byCreatedAsc(a, b);
   });
 
   return memberships[0].restaurant_id;
+}
+
+/** Restaurant + parent HQ labels for staff/admin UI context. */
+async function loadRestaurantContext(knex, restaurantId) {
+  if (!restaurantId) return { restaurant: null, parent_restaurant: null };
+  const restaurant = await knex("restaurants")
+    .where({ id: restaurantId })
+    .select("id", "name", "slug", "is_branch", "parent_restaurant_id")
+    .first();
+  if (!restaurant) return { restaurant: null, parent_restaurant: null };
+
+  let parent_restaurant = null;
+  if (restaurant.is_branch && restaurant.parent_restaurant_id) {
+    parent_restaurant = await knex("restaurants")
+      .where({ id: restaurant.parent_restaurant_id })
+      .select("id", "name", "slug")
+      .first();
+  }
+  return { restaurant, parent_restaurant };
 }
 
 /** True when this email is already a team member of the given restaurant. */
@@ -84,6 +118,7 @@ router.post("/login", async (req, res) => {
     const roles = await knex("user_roles").where({ user_id: profile.id }).select("role");
     const roleNames = roles.map((r) => r.role);
     const restaurantId = await resolvePrimaryRestaurantId(knex, profile.id, roleNames);
+    const { restaurant, parent_restaurant } = await loadRestaurantContext(knex, restaurantId);
 
     const token = signToken({ sub: profile.id, email: profile.email });
     console.log("Login success for:", email);
@@ -92,6 +127,8 @@ router.post("/login", async (req, res) => {
       user: { id: profile.id, email: profile.email },
       roles: roleNames,
       restaurant_id: restaurantId,
+      restaurant,
+      parent_restaurant,
     });
   } catch (e) {
     console.error("LOGIN ERROR:", e);
@@ -230,6 +267,12 @@ router.post("/create-team-member", optionalAuth, requireAuth, async (req, res) =
     // Managers can add team members, but cannot create admin or manager accounts
     if (isManagerOnly(req) && (memberRole === "admin" || memberRole === "manager")) {
       return res.status(403).json({ error: "Managers cannot create admin or manager accounts." });
+    }
+    // Only the main admin (restaurant owner) or super_admin can create Admin users
+    if (memberRole === "admin" && !canAssignAdminRole(req, rid)) {
+      return res.status(403).json({
+        error: "Only the platform super admin can create users with the Admin role.",
+      });
     }
 
     // Verify restaurant
@@ -444,6 +487,14 @@ function isManagerOnly(req) {
   return roles.includes("manager") || req.user?.role === "manager" || !!hasManagerMembership;
 }
 
+/** Only platform super_admin may assign the Admin role (restaurant admins/owners cannot). */
+function canAssignAdminRole(req, _restaurantId) {
+  return (
+    req.user?.roles?.includes("super_admin") ||
+    req.user?.role === "super_admin"
+  );
+}
+
 /** Update a team member's name, email, password, and role. */
 router.put("/update-team-member", optionalAuth, requireAuth, async (req, res) => {
   try {
@@ -542,6 +593,14 @@ router.put("/update-team-member", optionalAuth, requireAuth, async (req, res) =>
           });
         }
       }
+      if (nextRole === "admin" && !canAssignAdminRole(req, membership.restaurant_id)) {
+        return res.status(403).json({
+          error: "Only the platform super admin can assign the Admin role.",
+        });
+      }
+      await knex("restaurant_members").where({ id: membership.id }).update({ member_role: nextRole });
+      await knex("user_roles").where({ user_id: userId }).del();
+      await knex("user_roles").insert({ user_id: userId, role: nextRole });
     }
 
     return res.json({ success: true });
@@ -605,6 +664,15 @@ router.put("/update-team-member-role", optionalAuth, requireAuth, async (req, re
       }
     }
 
+    if (
+      roleToSet === "admin" &&
+      !canAssignAdminRole(req, targetMember.restaurant_id)
+    ) {
+      return res.status(403).json({
+        error: "Only the platform super admin can assign the Admin role.",
+      });
+    }
+
     await knex("restaurant_members").where({ id }).update({ member_role: roleToSet });
     // Also sync user_roles table with the new role!
     await knex("user_roles").where({ user_id: targetMember.user_id }).del();
@@ -622,13 +690,70 @@ router.get("/me", optionalAuth, requireAuth, async (req, res) => {
     const knex = getKnex();
     const profile = await knex("profiles").where({ id: req.user.id }).first();
     const roles = await knex("user_roles").where({ user_id: req.user.id }).select("role");
+    const roleNames = roles.map((r) => r.role);
+    const restaurantId = await resolvePrimaryRestaurantId(knex, req.user.id, roleNames);
+    const { restaurant, parent_restaurant } = await loadRestaurantContext(knex, restaurantId);
     return res.json({
       user: { id: req.user.id, email: profile?.email },
       profile,
-      roles: roles.map((r) => r.role),
+      roles: roleNames,
+      restaurant_id: restaurantId,
+      restaurant,
+      parent_restaurant,
     });
   } catch (e) {
     return res.status(500).json({ error: e.message });
+  }
+});
+
+/** Authenticated user updates their own profile fields. */
+router.post("/update-profile", optionalAuth, requireAuth, async (req, res) => {
+  try {
+    const { full_name, phone } = req.body || {};
+    const knex = getKnex();
+    const profile = await knex("profiles").where({ id: req.user.id }).first();
+    if (!profile) {
+      return res.status(404).json({ error: "Profile not found" });
+    }
+
+    // Ensure phone column exists (older DBs only had phone_extension).
+    let hasPhone = await knex.schema.hasColumn("profiles", "phone").catch(() => false);
+    if (!hasPhone) {
+      try {
+        await knex.schema.alterTable("profiles", (t) => {
+          t.text("phone");
+        });
+        hasPhone = true;
+      } catch (alterErr) {
+        console.warn("update-profile: could not add profiles.phone:", alterErr?.message || alterErr);
+      }
+    }
+
+    const updates = { updated_at: knex.fn.now() };
+    if (typeof full_name === "string" && full_name.trim()) {
+      updates.full_name = full_name.trim();
+    }
+    if (hasPhone && typeof phone === "string") {
+      updates.phone = phone.trim();
+    }
+    if (Object.keys(updates).length === 1) {
+      return res.status(400).json({ error: "Nothing to update" });
+    }
+
+    await knex("profiles").where({ id: req.user.id }).update(updates);
+    const next = await knex("profiles").where({ id: req.user.id }).first();
+    return res.json({
+      success: true,
+      profile: {
+        ...next,
+        // Always echo submitted phone so clients persist even if column lag.
+        phone: hasPhone ? (next?.phone ?? (typeof phone === "string" ? phone.trim() : "")) : (typeof phone === "string" ? phone.trim() : ""),
+        full_name: next?.full_name ?? (typeof full_name === "string" ? full_name.trim() : profile.full_name),
+      },
+    });
+  } catch (e) {
+    console.error("update-profile error:", e);
+    return res.status(500).json({ error: e.message || "Failed to update profile" });
   }
 });
 

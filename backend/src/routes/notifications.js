@@ -6,8 +6,6 @@ import { resolveRestaurantFamilyIds } from "../lib/tableSessions.js";
 
 const router = Router();
 
-const CALL_AGENT_SOURCES = new Set(["phone", "call", "voice", "ai", "synthflow", "elevenlabs"]);
-
 /** Parent HQ sees parent + all branches; a branch only sees itself. */
 async function restaurantIdsForNotificationScope(knex, restaurantId) {
   if (!restaurantId) return [];
@@ -31,28 +29,6 @@ function readMetadata(metadata) {
     }
   }
   return metadata;
-}
-
-function isCallAgentSource(source) {
-  return CALL_AGENT_SOURCES.has(String(source || "").trim().toLowerCase());
-}
-
-function isTableDiningAlert(fulfillment, title, message) {
-  const ft = String(fulfillment || "").trim().toLowerCase().replace(/-/g, "_");
-  if (ft === "dine_in") return true;
-  if (ft === "pickup" || ft === "delivery") return false;
-  const text = `${title || ""} ${message || ""}`.toLowerCase();
-  if (text.includes("pickup") || text.includes("delivery")) return false;
-  if (text.includes("dine-in") || text.includes("dine in") || text.includes("table")) return true;
-  return false;
-}
-
-function isFloorStaffOnly(roles) {
-  const list = roles || [];
-  if (!list.includes("staff")) return false;
-  return !list.some((role) =>
-    ["kitchen", "chef", "admin", "manager", "owner", "super_admin"].includes(role),
-  );
 }
 
 /**
@@ -126,30 +102,15 @@ router.get("/", optionalAuth, requireAuth, async (req, res) => {
       q = q.where("n.is_read", false);
     }
 
-    const hideCallOrdersFromStaff = isFloorStaffOnly(req.user?.roles);
-    const notifications = (await q)
-      .map((row) => {
-        const { order_source, order_call_id, order_fulfillment_type, ...notif } = row;
-        const meta = readMetadata(notif.metadata);
-        if (!meta.source && order_source) meta.source = order_source;
-        if (!meta.fulfillment_type && order_fulfillment_type) meta.fulfillment_type = order_fulfillment_type;
-        if (order_call_id) meta.call_id = order_call_id;
-        return { ...notif, metadata: meta, order_source, order_call_id, order_fulfillment_type };
-      })
-      .filter((row) => {
-        if (!hideCallOrdersFromStaff) return true;
-        const meta = readMetadata(row.metadata);
-        if (row.type === "new_reservation" || meta.source === "reservation") return false;
-        if (row.order_call_id || isCallAgentSource(row.order_source) || isCallAgentSource(meta.source)) {
-          return false;
-        }
-        return isTableDiningAlert(
-          meta.fulfillment_type || row.order_fulfillment_type,
-          row.title,
-          row.message,
-        );
-      })
-      .map(({ order_source, order_call_id, order_fulfillment_type, ...notif }) => notif);
+    // Return all restaurant notifications (read + unread, all sources).
+    const notifications = (await q).map((row) => {
+      const { order_source, order_call_id, order_fulfillment_type, ...notif } = row;
+      const meta = readMetadata(notif.metadata);
+      if (!meta.source && order_source) meta.source = order_source;
+      if (!meta.fulfillment_type && order_fulfillment_type) meta.fulfillment_type = order_fulfillment_type;
+      if (order_call_id) meta.call_id = order_call_id;
+      return { ...notif, metadata: meta };
+    });
 
     // Count unread
     let unreadCountQ = knex("notifications").where("is_read", false);

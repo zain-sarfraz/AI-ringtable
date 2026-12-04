@@ -87,6 +87,8 @@ export default function TeamMembersPage() {
         authRole === "super_admin" ||
         authRole === "manager";
     const { restaurantId: activeRestaurantId } = useActiveRestaurant();
+    // Only platform super_admin can assign Admin — restaurant admins/owners cannot
+    const canAssignAdminRole = isSuperAdmin;
 
     const canDeleteMember = (row: TeamMemberRow) => {
         if (!canManageMembers) return false;
@@ -309,6 +311,16 @@ export default function TeamMembersPage() {
             return;
         }
 
+        if (role === "admin" && !canAssignAdminRole) {
+            toast({
+                variant: "destructive",
+                title: t("common:validationError", "Validation Error"),
+                description:
+                    "Only the platform super admin can create users with the Admin role.",
+            });
+            return;
+        }
+
         if (!isSuperAdmin && !activeRestaurantId) {
             toast({
                 variant: "destructive",
@@ -404,6 +416,19 @@ export default function TeamMembersPage() {
                 variant: "destructive",
                 title: t("common:validationError", "Validation Error"),
                 description: "Password must be at least 6 characters.",
+            });
+            return;
+        }
+        if (
+            editRole === "admin" &&
+            editing.member_role !== "admin" &&
+            !canAssignAdminRole
+        ) {
+            toast({
+                variant: "destructive",
+                title: t("common:validationError", "Validation Error"),
+                description:
+                    "Only the platform super admin can assign the Admin role.",
             });
             return;
         }
@@ -508,6 +533,15 @@ export default function TeamMembersPage() {
     };
 
     const handleUpdateRole = async (membershipId: string, newRole: string) => {
+        if (newRole === "admin" && !canAssignAdminRole) {
+            toast({
+                variant: "destructive",
+                title: t("common:error", "Error"),
+                description:
+                    "Only the platform super admin can assign the Admin role.",
+            });
+            return;
+        }
         try {
             const token = getToken();
             const res = await fetch(
@@ -761,7 +795,7 @@ export default function TeamMembersPage() {
                                                 <SelectValue />
                                             </SelectTrigger>
                                             <SelectContent>
-                                                {isRestaurantAdmin && (
+                                                {canAssignAdminRole && (
                                                     <SelectItem value="admin">
                                                         {t(
                                                             "users:roleOptionAdmin",
@@ -1033,8 +1067,17 @@ export default function TeamMembersPage() {
                                                             <SelectValue />
                                                         </SelectTrigger>
                                                         <SelectContent>
-                                                            {isRestaurantAdmin && (
-                                                                <SelectItem value="admin">
+                                                            {(canAssignAdminRole ||
+                                                                row.member_role ===
+                                                                    "admin") && (
+                                                                <SelectItem
+                                                                    value="admin"
+                                                                    disabled={
+                                                                        !canAssignAdminRole &&
+                                                                        row.member_role ===
+                                                                            "admin"
+                                                                    }
+                                                                >
                                                                     {t(
                                                                         "users:roleAdmin",
                                                                         "Admin",
@@ -1206,8 +1249,17 @@ export default function TeamMembersPage() {
                                                                             <SelectValue />
                                                                         </SelectTrigger>
                                                                         <SelectContent>
-                                                                            {isRestaurantAdmin && (
-                                                                                <SelectItem value="admin">
+                                                                            {(canAssignAdminRole ||
+                                                                                row.member_role ===
+                                                                                    "admin") && (
+                                                                                <SelectItem
+                                                                                    value="admin"
+                                                                                    disabled={
+                                                                                        !canAssignAdminRole &&
+                                                                                        row.member_role ===
+                                                                                            "admin"
+                                                                                    }
+                                                                                >
                                                                                     {t(
                                                                                         "users:roleAdmin",
                                                                                         "Admin",
@@ -1417,8 +1469,15 @@ export default function TeamMembersPage() {
                                             <SelectValue />
                                         </SelectTrigger>
                                         <SelectContent>
-                                            {isRestaurantAdmin && (
-                                                <SelectItem value="admin">
+                                            {(canAssignAdminRole ||
+                                                editRole === "admin") && (
+                                                <SelectItem
+                                                    value="admin"
+                                                    disabled={
+                                                        !canAssignAdminRole &&
+                                                        editRole === "admin"
+                                                    }
+                                                >
                                                     Admin (All modules)
                                                 </SelectItem>
                                             )}
