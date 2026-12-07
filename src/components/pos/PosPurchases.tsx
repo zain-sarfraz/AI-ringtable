@@ -21,7 +21,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { formatCurrency, formatDate, getDefaultCurrency } from "@/i18n/formatters";
+import { formatDate } from "@/i18n/formatters";
+import { useCurrency } from "@/hooks/useCurrency";
 import { SupplierItem } from "./PosSupplierDialog";
 
 interface PurchaseItemLine {
@@ -64,7 +65,7 @@ export function PosPurchases({
   onOpenSupplierDialog,
   onDeleteSupplier,
 }: Props) {
-  const activeCurrency = currency || getDefaultCurrency();
+  const { fmt } = useCurrency(currency);
   const [activeTab, setActiveTab] = useState<"invoices" | "suppliers">("invoices");
   const [search, setSearch] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -139,7 +140,7 @@ export function PosPurchases({
               <>
                 Total Purchased:{" "}
                 <strong className="text-foreground">
-                  {formatCurrency(totalSpent, activeCurrency)}
+                  {fmt(totalSpent)}
                 </strong>{" "}
                 across {purchases.length} invoices.
               </>
@@ -151,7 +152,7 @@ export function PosPurchases({
                 </strong>{" "}
                 · Total Spent:{" "}
                 <strong className="text-foreground">
-                  {formatCurrency(totalSuppliersSpent, activeCurrency)}
+                  {fmt(totalSuppliersSpent)}
                 </strong>
               </>
             )}
@@ -285,7 +286,7 @@ export function PosPurchases({
                       <div className="flex items-center justify-between gap-3 sm:justify-end sm:gap-4">
                         <div className="text-left sm:text-right">
                           <div className="text-base font-black tabular-nums text-foreground">
-                            {formatCurrency(p.total_amount, activeCurrency)}
+                            {fmt(p.total_amount)}
                           </div>
                           <Badge
                             variant="secondary"
@@ -339,10 +340,10 @@ export function PosPurchases({
                                     {line.quantity} {line.item_unit}
                                   </div>
                                   <div className="col-span-2 text-right text-muted-foreground">
-                                    {formatCurrency(line.unit_price, activeCurrency)}
+                                    {fmt(line.unit_price)}
                                   </div>
                                   <div className="col-span-2 text-right font-bold text-foreground">
-                                    {formatCurrency(line.total_price, activeCurrency)}
+                                    {fmt(line.total_price)}
                                   </div>
                                 </div>
                               ))}
@@ -362,10 +363,10 @@ export function PosPurchases({
                                       {line.quantity} {line.item_unit}
                                     </span>
                                     <span>
-                                      {formatCurrency(line.unit_price, activeCurrency)} / unit
+                                      {fmt(line.unit_price)} / unit
                                     </span>
                                     <span className="font-bold text-foreground">
-                                      {formatCurrency(line.total_price, activeCurrency)}
+                                      {fmt(line.total_price)}
                                     </span>
                                   </div>
                                 </div>
@@ -440,7 +441,7 @@ export function PosPurchases({
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1 shrink-0">
+                      <div className="inline-flex shrink-0 flex-row flex-nowrap items-center gap-1">
                         {onOpenSupplierDialog && (
                           <Button
                             type="button"
@@ -505,7 +506,7 @@ export function PosPurchases({
                       </div>
                       <div className="font-extrabold text-foreground">
                         {s.total_purchases || 0} order{s.total_purchases === 1 ? "" : "s"} ·{" "}
-                        <span className="text-primary">{formatCurrency(s.total_spent || 0, activeCurrency)}</span>
+                        <span className="text-primary">{fmt(s.total_spent || 0)}</span>
                       </div>
                     </div>
 

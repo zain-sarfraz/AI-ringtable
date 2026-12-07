@@ -1,4 +1,10 @@
 import { OrderStatus } from "@/lib/restaurant";
+import {
+  DEFAULT_CURRENCY,
+  formatMoney,
+  getCurrencySymbol as getCurrencySymbolFromLib,
+  normalizeCurrencyCode,
+} from "@/lib/currency";
 import i18n from "./index";
 
 export const SUPPORTED_LANGUAGES = [
@@ -18,59 +24,42 @@ export function getActiveLocale(): string {
   return lang === "fr" ? "fr-FR" : "en-US";
 }
 
-let defaultAppCurrency = (() => {
+let defaultAppCurrency: string = (() => {
   try {
-    return localStorage.getItem("active_restaurant_currency") || "USD";
+    return normalizeCurrencyCode(localStorage.getItem("active_restaurant_currency") || DEFAULT_CURRENCY);
   } catch {
-    return "USD";
+    return DEFAULT_CURRENCY;
   }
 })();
 
 export function setDefaultCurrency(currency?: string | null) {
-  if (currency && typeof currency === "string") {
-    const cleaned = currency.trim().toUpperCase();
-    if (cleaned) {
-      defaultAppCurrency = cleaned;
-      try {
-        localStorage.setItem("active_restaurant_currency", cleaned);
-      } catch {
-        /* ignore */
-      }
+  const cleaned = typeof currency === "string" ? currency.trim().toUpperCase() : "";
+  if (cleaned) {
+    defaultAppCurrency = cleaned;
+    try {
+      localStorage.setItem("active_restaurant_currency", cleaned);
+    } catch {
+      /* ignore */
     }
   }
 }
 
 export function getDefaultCurrency(): string {
-  return defaultAppCurrency;
+  return defaultAppCurrency || DEFAULT_CURRENCY;
 }
 
-export function getCurrencySymbol(currency?: string): string {
-  const c = (currency && currency.trim()) || defaultAppCurrency || "USD";
-  try {
-    const parts = new Intl.NumberFormat(getActiveLocale(), { style: "currency", currency: c }).formatToParts(0);
-    const symbolPart = parts.find((p) => p.type === "currency");
-    return symbolPart ? symbolPart.value : c;
-  } catch {
-    return c === "USD" ? "$" : c;
-  }
+export function getCurrencySymbol(currency?: string | null): string {
+  const c = (currency && currency.trim()) || defaultAppCurrency || DEFAULT_CURRENCY;
+  return getCurrencySymbolFromLib(c);
 }
 
 export function formatCurrency(
   amount: number | string | null | undefined,
-  currency?: string,
-  locale?: string
+  currency?: string | null,
+  _locale?: string
 ): string {
-  const c = (currency && currency.trim()) || defaultAppCurrency || "USD";
-  const n = typeof amount === "string" ? parseFloat(amount) : amount ?? 0;
-  const targetLocale = locale || getActiveLocale();
-  try {
-    return new Intl.NumberFormat(targetLocale, {
-      style: "currency",
-      currency: c,
-    }).format(n || 0);
-  } catch {
-    return `${c} ${(n || 0).toFixed(2)}`;
-  }
+  const c = (currency && currency.trim()) || defaultAppCurrency || DEFAULT_CURRENCY;
+  return formatMoney(amount, c);
 }
 
 export function formatDate(

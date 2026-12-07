@@ -538,7 +538,7 @@ export async function restaurantCreateSynthflowAgent(req, res) {
         : null;
 
     const catalog = await loadRestaurantVoiceCatalog(knex, restaurant_id);
-    const currency = catalog.settings?.currency || r.currency || body.currency || "USD";
+    const currency = catalog.settings?.currency || r.currency || body.currency || "PKR";
     const agentLanguage = body.language || r.agent_language || "ur";
     const preferUrduPrices =
       !agentLanguage || String(agentLanguage).toLowerCase().startsWith("ur") || currency === "PKR";

@@ -2,7 +2,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { formatCurrency, getDefaultCurrency } from "@/i18n/formatters";
+import { useCurrency } from "@/hooks/useCurrency";
 import { resolveMediaUrl } from "@/lib/apiBase";
 import {
     AlertCircle,
@@ -80,7 +80,7 @@ export function PosRecipes({
     onOpenRecipeDialog,
     onOpenNewRecipe,
 }: Props) {
-    const activeCurrency = currency || getDefaultCurrency();
+    const { fmt } = useCurrency(currency);
     const [search, setSearch] = useState("");
     const [filter, setFilter] = useState<"all" | "configured" | "missing">(
         "all",
@@ -242,10 +242,7 @@ export function PosRecipes({
                                                 </h4>
                                                 <p className="text-xs font-semibold text-foreground">
                                                     Selling Price:{" "}
-                                                    {formatCurrency(
-                                                        r.selling_price,
-                                                        activeCurrency,
-                                                    )}
+                                                    {fmt(r.selling_price)}
                                                 </p>
                                             </div>
                                         </div>
@@ -275,10 +272,7 @@ export function PosRecipes({
                                             </span>
                                             <div className="font-extrabold text-foreground">
                                                 {r.has_recipe
-                                                    ? formatCurrency(
-                                                          r.total_food_cost,
-                                                          activeCurrency,
-                                                      )
+                                                    ? fmt(r.total_food_cost)
                                                     : "—"}
                                             </div>
                                         </div>

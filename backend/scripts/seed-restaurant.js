@@ -31,7 +31,7 @@ const SETTINGS = {
   address: "123 Gourmet Blvd, Downtown, NY 10001",
   phone: "+1 (220) 265-0290",
   email: "orders@royalrestaurant.com",
-  currency: "USD",
+  currency: "PKR",
   tax_rate: 8.5,
   delivery_fee: 4.99,
   min_order_amount: 15,

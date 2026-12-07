@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Boxes, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { getDefaultCurrency, getCurrencySymbol } from "@/i18n/formatters";
+import { useCurrency } from "@/hooks/useCurrency";
 import { getApiBase } from "@/lib/apiBase";
 import { getToken } from "@/lib/authStorage";
 
@@ -65,8 +65,8 @@ export function PosRawMaterialDialog({
   onSaved,
 }: Props) {
   const { toast } = useToast();
-  const activeCurrency = currency || getDefaultCurrency();
-  const symbol = getCurrencySymbol(activeCurrency);
+  const { symbol } = useCurrency(currency);
+  const paddingLeft = `${Math.max(1.75, symbol.length * 0.55 + 0.85)}rem`;
   const [name, setName] = useState("");
   const [sku, setSku] = useState("");
   const [unit, setUnit] = useState("kg");
@@ -201,7 +201,8 @@ export function PosRawMaterialDialog({
                   placeholder="0.00"
                   value={costPrice}
                   onChange={(e) => setCostPrice(e.target.value)}
-                  className="h-8 text-xs pl-7"
+                  style={{ paddingLeft }}
+                  className="h-8 text-xs"
                 />
               </div>
             </div>

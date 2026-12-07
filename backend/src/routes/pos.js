@@ -2,6 +2,7 @@ import { Router } from "express";
 import { getKnex } from "../db.js";
 import { nextOrderNumber } from "../lib/orderNumbers.js";
 import { deductStockForOrder } from "../lib/stockDeduction.js";
+import { resolveRestaurantCurrency } from "../lib/currency.js";
 import { optionalAuth, requireAuth } from "../middleware/auth.js";
 
 const router = Router();
@@ -145,12 +146,24 @@ router.get("/summary", optionalAuth, requireAuth, async (req, res) => {
       .first();
 
     // Recent sales
+    const hasOrderCurrency = await checkHasColumn(knex, "orders", "currency");
+    const recentSalesSelect = [
+      "id",
+      "order_number",
+      "customer_name",
+      "total_amount",
+      "payment_method",
+      "fulfillment_type",
+      "status",
+      "created_at",
+    ];
+    if (hasOrderCurrency) recentSalesSelect.push("currency");
     const recentSales = await knex("orders")
       .where({ restaurant_id: restaurantId })
       .whereNot({ status: "cancelled" })
       .orderBy("created_at", "desc")
       .limit(6)
-      .select("id", "order_number", "customer_name", "total_amount", "payment_method", "fulfillment_type", "status", "created_at");
+      .select(...recentSalesSelect);
 
     // Recent purchases
     let recentPurchasesQuery = knex("purchases")
@@ -201,7 +214,10 @@ router.get("/summary", optionalAuth, requireAuth, async (req, res) => {
         knex.raw("COALESCE(SUM(total_amount), 0) as total")
       );
 
+    const currency = await resolveRestaurantCurrency(knex, restaurantId);
+
     return res.json({
+      currency,
       summary: {
         total_sales: totalSales,
         total_purchases: totalPurchases,
@@ -304,7 +320,8 @@ router.get("/raw-materials", optionalAuth, requireAuth, async (req, res) => {
       };
     });
 
-    return res.json({ raw_materials: enhanced });
+    const currency = await resolveRestaurantCurrency(knex, restaurantId);
+    return res.json({ currency, raw_materials: enhanced });
   } catch (err) {
     console.error("Raw materials get error:", err);
     return res.status(500).json({ error: err.message || "Failed to load raw materials" });
@@ -673,7 +690,8 @@ router.get("/purchases", optionalAuth, requireAuth, async (req, res) => {
       items: itemsMap[p.id] || [],
     }));
 
-    return res.json({ purchases: result });
+    const currency = await resolveRestaurantCurrency(knex, restaurantId);
+    return res.json({ currency, purchases: result });
   } catch (err) {
     console.error("Purchases get error:", err);
     return res.status(500).json({ error: err.message || "Failed to load purchases" });
@@ -1113,6 +1131,42 @@ router.post("/checkout", optionalAuth, requireAuth, async (req, res) => {
     const tax = Math.max(0, Number(tax_amount) || 0);
     const totalAmount = Math.max(0, Math.round((calculatedSubtotal - discount + tax) * 100) / 100);
 
+    // Enforce minimum order for delivery / pickup POS sales (not dine-in / counter walk-ins)
+    const fulfillmentLower = String(fulfillment_type || "dine_in").toLowerCase();
+    if (fulfillmentLower === "delivery" || fulfillmentLower === "pickup") {
+      const orderCurrencyEarly = await resolveRestaurantCurrency(trx, targetRestaurantId);
+      let restSettings = await trx("restaurant_settings")
+        .where({ restaurant_id: targetRestaurantId })
+        .select("min_order_amount", "currency")
+        .first()
+        .catch(() => null);
+      if ((!restSettings || Number(restSettings.min_order_amount || 0) <= 0)) {
+        const restRow = await trx("restaurants")
+          .where({ id: targetRestaurantId })
+          .select("parent_restaurant_id")
+          .first()
+          .catch(() => null);
+        if (restRow?.parent_restaurant_id) {
+          restSettings = await trx("restaurant_settings")
+            .where({ restaurant_id: restRow.parent_restaurant_id })
+            .select("min_order_amount", "currency")
+            .first()
+            .catch(() => null);
+        }
+      }
+      const minOrder = Number(restSettings?.min_order_amount || 0);
+      if (minOrder > 0 && calculatedSubtotal < minOrder) {
+        await trx.rollback();
+        return res.status(400).json({
+          error: `Minimum order is ${minOrder} ${orderCurrencyEarly}. Current subtotal is ${calculatedSubtotal}.`,
+          code: "below_minimum_order",
+          min_order_amount: minOrder,
+          currency: orderCurrencyEarly,
+          subtotal: calculatedSubtotal,
+        });
+      }
+    }
+
     // 2. Generate per-restaurant race-safe order number
     const orderNumber = await nextOrderNumber(trx, targetRestaurantId);
     const trackingCode = "POS-" + Math.random().toString(36).substring(2, 8).toUpperCase();
@@ -1152,34 +1206,43 @@ router.post("/checkout", optionalAuth, requireAuth, async (req, res) => {
       computedPaymentStatus = "paid";
     }
 
+    // Snapshot restaurant currency at checkout so later setting changes don't rewrite history
+    const orderCurrency = await resolveRestaurantCurrency(trx, targetRestaurantId);
+    const hasOrderCurrency = await checkHasColumn(trx, "orders", "currency");
+
     // 4. Insert into orders table
+    const orderInsert = {
+      restaurant_id: targetRestaurantId,
+      order_number: orderNumber,
+      bill_no: orderNumber,
+      tracking_code: trackingCode,
+      customer_name: customer_name ? String(customer_name).trim() : "Walk-in Guest",
+      customer_phone: customer_phone ? String(customer_phone).trim() : (table_number ? `Table ${table_number}` : "Walk-in"),
+      fulfillment_type: fulfillment_type || "dine_in",
+      delivery_address: fulfillment_type === "dine_in"
+        ? `Table ${table_number || "Counter"}`
+        : (fulfillment_type === "pickup" ? "Counter Pickup" : "Delivery"),
+      table_id: table_id && isValidUUID(table_id) ? table_id : null,
+      taken_by: req.user?.id || null,
+      notes: notes ? String(notes).trim() : null,
+      source: "pos",
+      status: order_status || "delivered",
+      payment_method: effectivePaymentMethod,
+      payment_status: computedPaymentStatus,
+      subtotal: calculatedSubtotal,
+      discount_amount: discount,
+      tax_amount: tax,
+      delivery_fee: 0,
+      total_amount: totalAmount,
+      auto_assigned: true,
+      assignment_status: "assigned",
+    };
+    if (hasOrderCurrency) {
+      orderInsert.currency = orderCurrency;
+    }
+
     const [order] = await trx("orders")
-      .insert({
-        restaurant_id: targetRestaurantId,
-        order_number: orderNumber,
-        bill_no: orderNumber,
-        tracking_code: trackingCode,
-        customer_name: customer_name ? String(customer_name).trim() : "Walk-in Guest",
-        customer_phone: customer_phone ? String(customer_phone).trim() : (table_number ? `Table ${table_number}` : "Walk-in"),
-        fulfillment_type: fulfillment_type || "dine_in",
-        delivery_address: fulfillment_type === "dine_in"
-          ? `Table ${table_number || "Counter"}`
-          : (fulfillment_type === "pickup" ? "Counter Pickup" : "Delivery"),
-        table_id: table_id && isValidUUID(table_id) ? table_id : null,
-        taken_by: req.user?.id || null,
-        notes: notes ? String(notes).trim() : null,
-        source: "pos",
-        status: order_status || "delivered",
-        payment_method: effectivePaymentMethod,
-        payment_status: computedPaymentStatus,
-        subtotal: calculatedSubtotal,
-        discount_amount: discount,
-        tax_amount: tax,
-        delivery_fee: 0,
-        total_amount: totalAmount,
-        auto_assigned: true,
-        assignment_status: "assigned",
-      })
+      .insert(orderInsert)
       .returning("*");
 
     // 5. Insert order items
@@ -1224,9 +1287,12 @@ router.post("/checkout", optionalAuth, requireAuth, async (req, res) => {
 
     await trx.commit();
 
+    const receiptCurrency = order.currency || orderCurrency;
+
     return res.status(201).json({
       success: true,
-      order,
+      currency: receiptCurrency,
+      order: { ...order, currency: receiptCurrency },
       payments: insertedPayments,
       consumed_materials: consumedMaterials,
       receipt: {
@@ -1239,6 +1305,7 @@ router.post("/checkout", optionalAuth, requireAuth, async (req, res) => {
         table_number: table_number || null,
         payment_method: order.payment_method,
         payment_status: order.payment_status,
+        currency: receiptCurrency,
         subtotal: calculatedSubtotal,
         discount,
         tax,
@@ -1285,8 +1352,14 @@ router.get("/orders/:id", optionalAuth, requireAuth, async (req, res) => {
       .where({ order_id: id })
       .orderBy("created_at", "asc");
 
+    // Prefer the currency snapshotted on the order; fall back for legacy rows
+    const currency =
+      (order.currency && String(order.currency).trim().toUpperCase()) ||
+      (await resolveRestaurantCurrency(knex, order.restaurant_id));
+
     return res.json({
-      order,
+      currency,
+      order: { ...order, currency },
       items,
       payments,
       receipt: {
@@ -1299,6 +1372,7 @@ router.get("/orders/:id", optionalAuth, requireAuth, async (req, res) => {
         delivery_address: order.delivery_address,
         payment_method: order.payment_method,
         payment_status: order.payment_status,
+        currency,
         subtotal: Number(order.subtotal || 0),
         discount: Number(order.discount_amount || 0),
         tax: Number(order.tax_amount || 0),

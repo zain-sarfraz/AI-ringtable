@@ -2,6 +2,9 @@ import React, { createContext, useContext, useEffect, useState, useCallback, use
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { setDefaultCurrency } from "@/lib/restaurant";
+import { DEFAULT_CURRENCY } from "@/lib/currency";
+import { getApiBase } from "@/lib/apiBase";
+import { getToken } from "@/lib/authStorage";
 
 export interface RestaurantInfo {
   id: string;
@@ -35,12 +38,44 @@ const ActiveRestaurantContext = createContext<ActiveRestaurantContextType>({
   restaurantId: null,
   activeRestaurant: null,
   restaurants: [],
-  currency: "USD",
+  currency: DEFAULT_CURRENCY,
   setRestaurantId: () => {},
   loading: true,
   isSuperAdmin: false,
   refreshRestaurants: async () => {},
 });
+
+function cleanCurr(val: unknown): string {
+  return typeof val === "string" ? val.trim().toUpperCase() : "";
+}
+
+async function enrichRestaurantsWithSettings(list: RestaurantInfo[]): Promise<RestaurantInfo[]> {
+  if (!list.length) return list;
+  const ids = list.map((r) => r.id);
+  const { data: settingsRows } = await supabase
+    .from("restaurant_settings")
+    .select("restaurant_id, currency")
+    .in("restaurant_id", ids);
+
+  const settingsByRid = new Map<string, string>();
+  for (const row of (settingsRows as { restaurant_id?: string; currency?: string | null }[] | null) ?? []) {
+    const c = cleanCurr(row.currency);
+    if (row.restaurant_id && c) settingsByRid.set(row.restaurant_id, c);
+  }
+
+  const byId = new Map<string, RestaurantInfo>(list.map((r) => [r.id, r]));
+
+  return list.map((r) => {
+    const direct = settingsByRid.get(r.id) || cleanCurr(r.currency);
+    if (direct) return { ...r, currency: direct };
+    if (r.parent_restaurant_id) {
+      const parent = byId.get(r.parent_restaurant_id);
+      const parentCurr = (parent && (settingsByRid.get(parent.id) || cleanCurr(parent.currency))) || "";
+      if (parentCurr) return { ...r, currency: parentCurr };
+    }
+    return r;
+  });
+}
 
 export function ActiveRestaurantProvider({ children }: { children: React.ReactNode }) {
   const { user, role } = useAuth();
@@ -48,6 +83,7 @@ export function ActiveRestaurantProvider({ children }: { children: React.ReactNo
 
   const [restaurantId, setRestaurantIdState] = useState<string | null>(null);
   const [restaurants, setRestaurants] = useState<RestaurantInfo[]>([]);
+  const [branchParentCurrency, setBranchParentCurrency] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   const fetchRestaurantsList = useCallback(async () => {
@@ -57,7 +93,8 @@ export function ActiveRestaurantProvider({ children }: { children: React.ReactNo
         .select("id, name, slug, currency, is_active, parent_restaurant_id, is_branch, address, service_radius_km, is_accepting_orders, latitude, longitude, subscription_plan, subscription_status")
         .order("name", { ascending: true });
       if (data) {
-        setRestaurants(data as RestaurantInfo[]);
+        const enriched = await enrichRestaurantsWithSettings(data as RestaurantInfo[]);
+        setRestaurants(enriched);
       }
     } catch (err) {
       console.error("Failed to fetch restaurants list:", err);
@@ -88,7 +125,8 @@ export function ActiveRestaurantProvider({ children }: { children: React.ReactNo
             .select(restaurantSelect)
             .order("name", { ascending: true });
 
-          const restsList = (allRests as RestaurantInfo[]) || [];
+          const rawList = (allRests as RestaurantInfo[]) || [];
+          const restsList = await enrichRestaurantsWithSettings(rawList);
           if (!cancelled) setRestaurants(restsList);
 
           const storedRid = localStorage.getItem("active_restaurant_id");
@@ -121,7 +159,8 @@ export function ActiveRestaurantProvider({ children }: { children: React.ReactNo
             .in("id", memberIds)
             .order("name", { ascending: true });
 
-          if (!cancelled) setRestaurants((mine as RestaurantInfo[]) || []);
+          const enrichedMine = await enrichRestaurantsWithSettings((mine as RestaurantInfo[]) || []);
+          if (!cancelled) setRestaurants(enrichedMine);
 
           const storedRid = localStorage.getItem("active_restaurant_id");
           if (storedRid && memberIds.includes(storedRid)) {
@@ -195,9 +234,46 @@ export function ActiveRestaurantProvider({ children }: { children: React.ReactNo
     return restaurants.find((r) => r.id === restaurantId) || null;
   }, [restaurantId, restaurants]);
 
+  // If viewing a branch whose own currency is unset and parent isn't in `restaurants` (branch-only user), fetch parent currency
+  useEffect(() => {
+    let cancelled = false;
+    setBranchParentCurrency(null);
+    if (!activeRestaurant?.is_branch || !activeRestaurant.parent_restaurant_id) return;
+    if (cleanCurr(activeRestaurant.currency)) return;
+    const parentInList = restaurants.find((r) => r.id === activeRestaurant.parent_restaurant_id);
+    if (cleanCurr(parentInList?.currency)) return;
+
+    (async () => {
+      try {
+        const token = getToken();
+        const res = await fetch(`${getApiBase()}/api/branches/${encodeURIComponent(activeRestaurant.id)}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok || cancelled) return;
+        const json = await res.json().catch(() => ({}));
+        const c = cleanCurr(json?.settings?.currency || json?.branch?.currency || json?.parent_currency);
+        if (c && !cancelled) setBranchParentCurrency(c);
+      } catch {
+        /* ignore */
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeRestaurant, restaurants]);
+
   const currency = useMemo(() => {
-    return (activeRestaurant?.currency && String(activeRestaurant.currency).trim().toUpperCase()) || "USD";
-  }, [activeRestaurant]);
+    const own = cleanCurr(activeRestaurant?.currency);
+    if (own) return own;
+    if (activeRestaurant?.parent_restaurant_id) {
+      const parent = restaurants.find((r) => r.id === activeRestaurant.parent_restaurant_id);
+      const parentCurr = cleanCurr(parent?.currency);
+      if (parentCurr) return parentCurr;
+      if (branchParentCurrency) return branchParentCurrency;
+    }
+    return DEFAULT_CURRENCY;
+  }, [activeRestaurant, restaurants, branchParentCurrency]);
 
   useEffect(() => {
     setDefaultCurrency(currency);

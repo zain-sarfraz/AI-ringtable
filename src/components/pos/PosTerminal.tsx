@@ -10,11 +10,7 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import {
-    formatCurrency,
-    getCurrencySymbol,
-    getDefaultCurrency,
-} from "@/i18n/formatters";
+import { useCurrency } from "@/hooks/useCurrency";
 import { getApiBase, resolveMediaUrl } from "@/lib/apiBase";
 import { getToken } from "@/lib/authStorage";
 import { cn } from "@/lib/utils";
@@ -106,8 +102,7 @@ export function PosTerminal({
     onOrderCompleted,
 }: Props) {
     const { toast } = useToast();
-    const activeCurrency = currency || getDefaultCurrency();
-    const symbol = getCurrencySymbol(activeCurrency);
+    const { currency: activeCurrency, symbol, fmt } = useCurrency(currency);
     const [selectedCategory, setSelectedCategory] = useState<string>("all");
     const [searchQuery, setSearchQuery] = useState("");
     const [cart, setCart] = useState<CartItem[]>([]);
@@ -367,6 +362,10 @@ export function PosTerminal({
                 payments: body.receipt?.payments || paymentsPayload,
                 items: body.receipt?.items || cart,
                 restaurant_name: restaurantName,
+                currency:
+                    body.receipt?.currency ||
+                    body.order?.currency ||
+                    activeCurrency,
             });
             setShowReceipt(true);
 
@@ -377,7 +376,7 @@ export function PosTerminal({
 
             toast({
                 title: "✅ Sale Completed",
-                description: `Order ${order.order_number} · ${formatCurrency(totalAmount)}${consumedMsg}`,
+                description: `Order ${order.order_number} · ${fmt(totalAmount)}${consumedMsg}`,
             });
 
             // Clear for next transaction
@@ -541,10 +540,7 @@ export function PosTerminal({
 
                                         <div className="mt-2.5 pt-2 border-t border-border/40 flex items-center justify-between">
                                             <span className="text-xs font-extrabold text-foreground">
-                                                {formatCurrency(
-                                                    item.price,
-                                                    activeCurrency,
-                                                )}
+                                                {fmt(item.price)}
                                             </span>
                                             <span className="text-[10px] font-semibold text-primary group-hover:translate-x-0.5 transition-transform">
                                                 + Add
@@ -682,10 +678,7 @@ export function PosTerminal({
                                         {item.item_name}
                                     </p>
                                     <p className="text-[11px] text-muted-foreground">
-                                        {formatCurrency(
-                                            item.unit_price,
-                                            activeCurrency,
-                                        )}{" "}
+                                        {fmt(item.unit_price)}{" "}
                                         each
                                     </p>
                                 </div>
@@ -717,10 +710,7 @@ export function PosTerminal({
 
                                 <div className="text-right w-16">
                                     <p className="text-xs font-extrabold text-foreground">
-                                        {formatCurrency(
-                                            item.quantity * item.unit_price,
-                                            activeCurrency,
-                                        )}
+                                        {fmt(item.quantity * item.unit_price)}
                                     </p>
                                 </div>
 
@@ -743,7 +733,7 @@ export function PosTerminal({
                         <div className="flex justify-between text-muted-foreground">
                             <span>Subtotal:</span>
                             <span className="font-semibold text-foreground">
-                                {formatCurrency(subtotal, activeCurrency)}
+                                {fmt(subtotal)}
                             </span>
                         </div>
 
@@ -769,7 +759,7 @@ export function PosTerminal({
                         <div className="flex justify-between text-base font-extrabold text-foreground pt-1 border-t border-border">
                             <span>Payable Total:</span>
                             <span className="text-primary text-lg">
-                                {formatCurrency(totalAmount, activeCurrency)}
+                                {fmt(totalAmount)}
                             </span>
                         </div>
                     </div>
@@ -888,7 +878,7 @@ export function PosTerminal({
                                     >
                                         {splitRemaining === 0
                                             ? "Fully Allocated"
-                                            : `Remaining: ${formatCurrency(splitRemaining, activeCurrency)}`}
+                                            : `Remaining: ${fmt(splitRemaining)}`}
                                     </span>
                                 </div>
 
@@ -1042,10 +1032,7 @@ export function PosTerminal({
                                     <div className="flex items-center justify-between font-bold text-emerald-600 dark:text-emerald-400">
                                         <span>Change Returned:</span>
                                         <span className="text-sm font-extrabold">
-                                            {formatCurrency(
-                                                changeDue,
-                                                activeCurrency,
-                                            )}
+                                            {fmt(changeDue)}
                                         </span>
                                     </div>
                                 )}
@@ -1078,7 +1065,7 @@ export function PosTerminal({
                             )}
                             {submitting
                                 ? "Processing..."
-                                : `Complete & Print (${formatCurrency(totalAmount, activeCurrency)})`}
+                                : `Complete & Print (${fmt(totalAmount)})`}
                         </Button>
                     </div>
                 </div>
@@ -1089,7 +1076,7 @@ export function PosTerminal({
                 open={showReceipt}
                 onOpenChange={setShowReceipt}
                 receipt={receiptData}
-                currency={activeCurrency}
+                currency={receiptData?.currency || activeCurrency}
             />
 
             {cart.length > 0 ? (
@@ -1110,7 +1097,7 @@ export function PosTerminal({
                                 item{cart.reduce((s, c) => s + c.quantity, 0) === 1 ? "" : "s"}
                             </p>
                             <p className="truncate text-base font-bold tabular-nums">
-                                {formatCurrency(totalAmount, activeCurrency)}
+                                {fmt(totalAmount)}
                             </p>
                         </div>
                         <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-primary-foreground/15 px-3 py-2 text-xs font-bold">

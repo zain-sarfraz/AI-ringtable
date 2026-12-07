@@ -32,7 +32,13 @@ import {
     type MinutePackId,
     type MinutesBalance,
 } from "@/lib/minutePacks";
-import { getCurrencySymbol, setDefaultCurrency } from "@/lib/restaurant";
+import {
+    DEFAULT_CURRENCY,
+    SUPPORTED_CURRENCIES,
+    getCurrencySymbol,
+    isSupportedCurrency,
+} from "@/lib/currency";
+import { setDefaultCurrency } from "@/lib/restaurant";
 import { syncRestaurantMenuToVoiceAgent } from "@/lib/syncRestaurantMenuToVoiceAgent";
 import {
     Bot,
@@ -174,25 +180,14 @@ function mergeDisplaySettings(
     if (isEmpty(out.address)) out.address = restaurant.address ?? "";
     if (isEmpty(out.logo_url)) out.logo_url = restaurant.logo_url ?? "";
     if (isEmpty(out.name)) out.name = restaurant.name ?? "";
-    if (isEmpty(out.currency)) out.currency = restaurant.currency ?? "USD";
+    if (isEmpty(out.currency)) out.currency = restaurant.currency ?? DEFAULT_CURRENCY;
     return out;
 }
 
-const POPULAR_CURRENCIES = [
-    { code: "PKR", label: "PKR — Pakistani Rupee (Rs / rupay)" },
-    { code: "USD", label: "USD — US Dollar ($ / dollar)" },
-    { code: "AED", label: "AED — UAE Dirham (AED / dirham)" },
-    { code: "SAR", label: "SAR — Saudi Riyal (SAR / riyal)" },
-    { code: "GBP", label: "GBP — British Pound (£ / pound)" },
-    { code: "EUR", label: "EUR — Euro (€ / euro)" },
-    { code: "CAD", label: "CAD — Canadian Dollar (C$ / dollar)" },
-    { code: "AUD", label: "AUD — Australian Dollar (A$ / dollar)" },
-    { code: "INR", label: "INR — Indian Rupee (₹ / rupay)" },
-    { code: "QAR", label: "QAR — Qatari Riyal (QAR / riyal)" },
-    { code: "KWD", label: "KWD — Kuwaiti Dinar (KWD / dinar)" },
-    { code: "OMR", label: "OMR — Omani Rial (OMR / rial)" },
-    { code: "BHD", label: "BHD — Bahraini Dinar (BHD / dinar)" },
-];
+const POPULAR_CURRENCIES = SUPPORTED_CURRENCIES.map((c) => ({
+    code: c.code,
+    label: `${c.code} — ${c.name} (${c.symbol})`,
+}));
 
 const RESTAURANT_SELECT =
     "id, name, slug, currency, phone, contact_email, address, logo_url, cover_image_url, twilio_phone_number, elevenlabs_agent_id, telnyx_phone_number, telnyx_phone_number_id, synthflow_agent_id, voice_provider, synthflow_synced_at, agent_language, agent_voice_id, agent_first_message, agent_system_prompt, agent_knowledge_doc_id, agent_menu_synced_at, allows_delivery, allows_pickup, service_radius_km, latitude, longitude";
@@ -626,9 +621,17 @@ export default function RestaurantSettings() {
         const logoUrl = String(s.logo_url ?? "").trim() || null;
         const coverUrl = String(r.cover_image_url ?? "").trim() || null;
         const currency =
-            String(s.currency ?? "USD")
+            String(s.currency ?? DEFAULT_CURRENCY)
                 .trim()
-                .toUpperCase() || "USD";
+                .toUpperCase() || DEFAULT_CURRENCY;
+        if (!isSupportedCurrency(currency)) {
+            toast({
+                variant: "destructive",
+                title: "Unsupported currency",
+                description: `Choose one of: ${SUPPORTED_CURRENCIES.map((c) => c.code).join(", ")}.`,
+            });
+            return;
+        }
         const taxRate = Math.min(999.99, Math.max(0, Number(s.tax_rate) || 0));
         const deliveryFee = Math.max(0, Number(s.delivery_fee) || 0);
         const minOrder = Math.max(0, Number(s.min_order_amount) || 0);
@@ -1814,18 +1817,16 @@ export default function RestaurantSettings() {
                                         (c) =>
                                             c.code ===
                                             String(
-                                                s.currency || "USD",
+                                                s.currency || DEFAULT_CURRENCY,
                                             ).toUpperCase(),
                                     )
                                         ? String(
-                                              s.currency || "USD",
+                                              s.currency || DEFAULT_CURRENCY,
                                           ).toUpperCase()
-                                        : "CUSTOM"
+                                        : DEFAULT_CURRENCY
                                 }
                                 onValueChange={(val) => {
-                                    if (val !== "CUSTOM") {
-                                        setS({ ...s, currency: val });
-                                    }
+                                    setS({ ...s, currency: val });
                                 }}
                             >
                                 <SelectTrigger
@@ -1840,28 +1841,11 @@ export default function RestaurantSettings() {
                                             {c.label}
                                         </SelectItem>
                                     ))}
-                                    <SelectItem value="CUSTOM">
-                                        Custom currency code...
-                                    </SelectItem>
                                 </SelectContent>
                             </Select>
-                            <Input
-                                id="rs-currency-custom"
-                                value={String(s.currency || "USD")}
-                                onChange={(e) =>
-                                    setS({
-                                        ...s,
-                                        currency: e.target.value.toUpperCase(),
-                                    })
-                                }
-                                maxLength={8}
-                                placeholder="USD / PKR / AED"
-                                className="mt-1 font-mono uppercase tracking-wider text-xs"
-                            />
                             <p className="text-[11px] text-muted-foreground">
-                                All voice orders, Urdu pricing, menu quotes, and
-                                dashboard reports will strictly use this
-                                currency.
+                                All POS, receipts, voice orders, menu quotes, and
+                                dashboard reports use this currency.
                             </p>
                         </div>
                         <div className="space-y-2">
@@ -1891,7 +1875,7 @@ export default function RestaurantSettings() {
                         </div>
                         {(() => {
                             const currencySymbol = getCurrencySymbol(
-                                String(s.currency || "USD"),
+                                String(s.currency || DEFAULT_CURRENCY),
                             );
                             const paddingLeft = `${Math.max(2.5, currencySymbol.length * 0.75 + 1.25)}rem`;
                             return (

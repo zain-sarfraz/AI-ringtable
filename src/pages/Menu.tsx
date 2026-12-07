@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Pencil, Plus, Trash2, UtensilsCrossed, Layers, Loader2, LayoutGrid, ListTree, PlusSquare, RefreshCw, Boxes, Gauge, Search, X, FilterX, Eye, ArrowUp, ArrowDown, Sparkles } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
+import { useCurrency } from "@/hooks/useCurrency";
 import { formatCurrency } from "@/lib/restaurant";
 import { cn } from "@/lib/utils";
 import { useActiveRestaurant } from "@/hooks/useActiveRestaurant";
@@ -287,7 +288,7 @@ function MenuItemsTable({
                     </Link>
                   </Button>
                   {canManageMenu ? (
-                    <>
+                    <div className="inline-flex flex-row flex-nowrap items-center gap-1.5">
                       <Button size="sm" variant="outline" className="h-8 w-8 p-0" onClick={() => onEdit(it)} title={t("common:edit", "Edit")}>
                         <Pencil className="h-3.5 w-3.5" />
                       </Button>
@@ -300,7 +301,7 @@ function MenuItemsTable({
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </Button>
-                    </>
+                    </div>
                   ) : null}
                 </div>
               </div>
@@ -445,7 +446,7 @@ function MenuItemsTable({
 
                 {/* Actions Column */}
                 <td className="py-3 px-4 align-middle text-right">
-                  <div className="flex items-center justify-end gap-1.5">
+                  <div className="inline-flex flex-row flex-nowrap items-center justify-end gap-1.5">
                     <Button
                       size="sm"
                       variant="outline"
@@ -1556,10 +1557,10 @@ export default function Menu() {
                         </td>
                         <td className="p-2">
                           {canManageMenu && (
-                            <>
+                            <div className="inline-flex flex-row flex-nowrap items-center gap-0.5">
                               <Button size="sm" variant="ghost" onClick={() => { setEditAddon(ad); setAddonDialog(true); }}><Pencil className="h-3.5 w-3.5" /></Button>
                               <Button size="sm" variant="ghost" onClick={() => deleteAddon(ad.id)}><Trash2 className="h-3.5 w-3.5" /></Button>
-                            </>
+                            </div>
                           )}
                         </td>
                       </tr>
@@ -1606,10 +1607,10 @@ export default function Menu() {
                       </td>
                       <td className="p-2">
                         {canManageMenu && (
-                          <>
+                          <div className="inline-flex flex-row flex-nowrap items-center gap-0.5">
                             <Button size="sm" variant="ghost" onClick={() => { setEditCat(cat); setCatDialog(true); }}><Pencil className="h-3.5 w-3.5" /></Button>
                             <Button size="sm" variant="ghost" onClick={() => deleteCategory(cat.id)}><Trash2 className="h-3.5 w-3.5" /></Button>
-                          </>
+                          </div>
                         )}
                       </td>
                     </tr>
@@ -1652,10 +1653,10 @@ export default function Menu() {
                       </td>
                       <td className="p-2">
                         {canManageMenu && (
-                          <>
+                          <div className="inline-flex flex-row flex-nowrap items-center gap-0.5">
                             <Button size="sm" variant="ghost" onClick={() => { setEditSubCat(sc); setSubCatDialog(true); }}><Pencil className="h-3.5 w-3.5" /></Button>
                             <Button size="sm" variant="ghost" onClick={() => deleteSubCategory(sc.id)}><Trash2 className="h-3.5 w-3.5" /></Button>
-                          </>
+                          </div>
                         )}
                       </td>
                     </tr>
@@ -2699,6 +2700,7 @@ function ItemForm({
 }) {
   const { t } = useTranslation(["menu", "common", "superAdmin"]);
   const { toast } = useToast();
+  const { symbol } = useCurrency();
   const [form, setForm] = useState<Partial<MenuItem>>(() =>
     initial
       ? { ...initial }
@@ -3178,7 +3180,7 @@ function ItemForm({
         <div className="form-row">
           <div className="form-field">
             <Label>
-              {sizes.length > 0 ? "Base Reference Price" : t("menu:price", "Price")} ({formatCurrency(0).charAt(0)})
+              {sizes.length > 0 ? "Base Reference Price" : t("menu:price", "Price")} ({symbol})
             </Label>
             <Input
               type="text"
@@ -3383,7 +3385,7 @@ function ItemForm({
                           }}
                         />
                         <span className="absolute left-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground font-semibold">
-                          {formatCurrency(0).charAt(0)}
+                          {symbol}
                         </span>
                       </div>
                     </div>

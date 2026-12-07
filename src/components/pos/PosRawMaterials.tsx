@@ -2,7 +2,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { formatCurrency, getDefaultCurrency } from "@/i18n/formatters";
+import { useCurrency } from "@/hooks/useCurrency";
 import {
     AlertTriangle,
     ArrowDownUp,
@@ -54,7 +54,7 @@ export function PosRawMaterials({
     onOpenAdjustStock,
     onDeleteMaterial,
 }: Props) {
-    const activeCurrency = currency || getDefaultCurrency();
+    const { fmt } = useCurrency(currency);
     const [search, setSearch] = useState("");
     const [statusFilter, setStatusFilter] = useState<
         "all" | "low_stock" | "out_of_stock"
@@ -105,7 +105,7 @@ export function PosRawMaterials({
                     <p className="text-xs text-muted-foreground">
                         {materials.length} Raw Materials · Total Stock Value:{" "}
                         <strong className="text-foreground">
-                            {formatCurrency(totalStockValue, activeCurrency)}
+                            {fmt(totalStockValue)}
                         </strong>
                     </p>
                 </div>
@@ -290,17 +290,11 @@ export function PosRawMaterials({
                                             </td>
 
                                             <td className="py-2.5 px-3 text-right font-medium text-muted-foreground">
-                                                {formatCurrency(
-                                                    item.cost_price,
-                                                    activeCurrency,
-                                                )}
+                                                {fmt(item.cost_price)}
                                             </td>
 
                                             <td className="py-2.5 px-3 text-right font-bold text-foreground">
-                                                {formatCurrency(
-                                                    item.stock_value,
-                                                    activeCurrency,
-                                                )}
+                                                {fmt(item.stock_value)}
                                             </td>
 
                                             <td className="py-2.5 px-3 text-center text-blue-600 dark:text-blue-400 font-semibold">
@@ -315,7 +309,7 @@ export function PosRawMaterials({
                                             </td>
 
                                             <td className="py-2.5 px-3 text-right">
-                                                <div className="flex items-center justify-end gap-1">
+                                                <div className="inline-flex flex-row flex-nowrap items-center justify-end gap-1">
                                                     <Button
                                                         type="button"
                                                         variant="outline"

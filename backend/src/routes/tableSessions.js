@@ -429,6 +429,33 @@ router.post("/restaurants/:id/staff-orders", optionalAuth, requireAuth, async (r
     });
     const addedSubtotal = mappedLines.reduce((s, l) => s + Number(l.line_total || 0), 0);
 
+    // Enforce restaurant minimum order for delivery / pickup (same rule as public storefront)
+    if (!isDineIn) {
+      let restSettings = await trx("restaurant_settings")
+        .where({ restaurant_id: restaurantId })
+        .first()
+        .catch(() => null);
+      if ((!restSettings || Number(restSettings.min_order_amount || 0) <= 0) && rest.parent_restaurant_id) {
+        const parentSettings = await trx("restaurant_settings")
+          .where({ restaurant_id: rest.parent_restaurant_id })
+          .first()
+          .catch(() => null);
+        if (parentSettings) restSettings = parentSettings;
+      }
+      const minOrder = Number(restSettings?.min_order_amount || 0);
+      if (minOrder > 0 && addedSubtotal < minOrder) {
+        const currency = String(restSettings?.currency || "PKR").toUpperCase();
+        await trx.rollback();
+        return res.status(400).json({
+          error: `Minimum order is ${minOrder} ${currency}. Current subtotal is ${addedSubtotal}. Add more items to place the order.`,
+          code: "below_minimum_order",
+          min_order_amount: minOrder,
+          currency,
+          subtotal: addedSubtotal,
+        });
+      }
+    }
+
     // Same open table sitting → append to existing ticket (don't split items across orders)
     if (session?.id) {
       const existing = await trx("orders")

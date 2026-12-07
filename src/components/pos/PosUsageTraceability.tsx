@@ -14,7 +14,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
-import { formatCurrency, formatDate, getDefaultCurrency } from "@/i18n/formatters";
+import { formatDate } from "@/i18n/formatters";
+import { useCurrency } from "@/hooks/useCurrency";
 
 export interface UsageTransaction {
   id: string;
@@ -62,7 +63,7 @@ export function PosUsageTraceability({
   onSelectMaterialId,
   summary,
 }: Props) {
-  const activeCurrency = currency || getDefaultCurrency();
+  const { fmt } = useCurrency(currency);
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<"all" | "sale" | "purchase" | "adjustment">("all");
 
@@ -295,7 +296,7 @@ export function PosUsageTraceability({
                       </td>
 
                       <td className="py-2.5 px-3 text-right font-semibold text-foreground">
-                        {formatCurrency(item.approx_cost, activeCurrency)}
+                        {fmt(item.approx_cost)}
                       </td>
                     </tr>
                   );

@@ -51,6 +51,7 @@ import {
 } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { resolveMediaUrl, getApiBase } from "@/lib/apiBase";
+import { DEFAULT_CURRENCY } from "@/lib/currency";
 import { formatCurrency, ORDER_STATUS_COLORS, ORDER_STATUS_LABELS, type OrderStatus } from "@/lib/restaurant";
 import { cn } from "@/lib/utils";
 import { PageShell } from "@/components/layout/PageShell";
@@ -410,7 +411,7 @@ export default function RestaurantDetails() {
     }
   };
 
-  const currency = settings?.currency ?? "USD";
+  const currency = settings?.currency ?? DEFAULT_CURRENCY;
   const coverSrc = resolveMediaUrl(restaurant?.cover_image_url);
   const logoSrc = resolveMediaUrl(restaurant?.logo_url);
 

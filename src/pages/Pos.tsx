@@ -2,6 +2,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { useActiveRestaurant } from "@/hooks/useActiveRestaurant";
+import { useCurrency } from "@/hooks/useCurrency";
 import { supabase } from "@/integrations/supabase/client";
 import { getApiBase } from "@/lib/apiBase";
 import { getToken } from "@/lib/authStorage";
@@ -46,7 +47,8 @@ import {
 export default function Pos() {
     const [searchParams, setSearchParams] = useSearchParams();
     const currentTab = searchParams.get("tab") || "terminal";
-    const { restaurantId, activeRestaurant, currency } = useActiveRestaurant();
+    const { restaurantId, activeRestaurant } = useActiveRestaurant();
+    const { currency } = useCurrency();
     const { toast } = useToast();
     const queryClient = useQueryClient();
 

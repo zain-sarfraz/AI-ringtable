@@ -1,10 +1,8 @@
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-    formatCurrency,
-    formatDate,
-    getDefaultCurrency,
-} from "@/i18n/formatters";
+import { formatDate } from "@/i18n/formatters";
+import { useCurrency } from "@/hooks/useCurrency";
+import { formatMoney } from "@/lib/currency";
 import {
     AlertTriangle,
     ArrowDownRight,
@@ -36,6 +34,7 @@ interface PosSummaryData {
         order_number: string;
         customer_name: string;
         total_amount: number;
+        currency?: string | null;
         payment_method: string;
         fulfillment_type: string;
         status: string;
@@ -45,6 +44,7 @@ interface PosSummaryData {
         id: string;
         purchase_date: string;
         total_amount: number;
+        currency?: string | null;
         status: string;
         notes?: string;
         supplier_name?: string;
@@ -79,7 +79,7 @@ export function PosOverview({
     onPeriodChange,
     onNavigateTab,
 }: Props) {
-    const activeCurrency = currency || getDefaultCurrency();
+    const { currency: activeCurrency, fmt } = useCurrency(currency);
     if (!data) return null;
 
     const { summary, recent_sales, recent_purchases, top_used_materials } =
@@ -145,10 +145,7 @@ export function PosOverview({
                     </CardHeader>
                     <CardContent className="p-4 pt-0 space-y-1">
                         <div className="text-2xl font-black text-foreground">
-                            {formatCurrency(
-                                summary.total_sales,
-                                activeCurrency,
-                            )}
+                            {fmt(summary.total_sales)}
                         </div>
                         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                             <Badge
@@ -175,10 +172,7 @@ export function PosOverview({
                     </CardHeader>
                     <CardContent className="p-4 pt-0 space-y-1">
                         <div className="text-2xl font-black text-foreground">
-                            {formatCurrency(
-                                summary.total_purchases,
-                                activeCurrency,
-                            )}
+                            {fmt(summary.total_purchases)}
                         </div>
                         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                             <Badge
@@ -206,10 +200,7 @@ export function PosOverview({
                         <div
                             className={`text-2xl font-black ${isProfitable ? "text-emerald-500" : "text-destructive"}`}
                         >
-                            {formatCurrency(
-                                summary.gross_profit,
-                                activeCurrency,
-                            )}
+                            {fmt(summary.gross_profit)}
                         </div>
                         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                             <Badge
@@ -235,10 +226,7 @@ export function PosOverview({
                     </CardHeader>
                     <CardContent className="p-4 pt-0 space-y-1">
                         <div className="text-2xl font-black text-foreground">
-                            {formatCurrency(
-                                summary.stock_value,
-                                activeCurrency,
-                            )}
+                            {fmt(summary.stock_value)}
                         </div>
                         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                             <Badge
@@ -266,10 +254,7 @@ export function PosOverview({
                             <span className="h-2.5 w-2.5 rounded-full bg-emerald-500"></span>
                             <span>
                                 Sales Revenue:{" "}
-                                {formatCurrency(
-                                    summary.total_sales,
-                                    activeCurrency,
-                                )}{" "}
+                                {fmt(summary.total_sales)}{" "}
                                 ({salesPercent}%)
                             </span>
                         </div>
@@ -277,10 +262,7 @@ export function PosOverview({
                             <span className="h-2.5 w-2.5 rounded-full bg-blue-500"></span>
                             <span>
                                 Purchasing Expenses:{" "}
-                                {formatCurrency(
-                                    summary.total_purchases,
-                                    activeCurrency,
-                                )}{" "}
+                                {fmt(summary.total_purchases)}{" "}
                                 ({purchasesPercent}%)
                             </span>
                         </div>
@@ -370,9 +352,9 @@ export function PosOverview({
                                                 </Badge>
                                             </td>
                                             <td className="py-2.5 px-3 text-right font-extrabold text-emerald-600 dark:text-emerald-400">
-                                                {formatCurrency(
+                                                {formatMoney(
                                                     order.total_amount,
-                                                    activeCurrency,
+                                                    order.currency || activeCurrency,
                                                 )}
                                             </td>
                                         </tr>
@@ -460,9 +442,9 @@ export function PosOverview({
                                                 </Badge>
                                             </td>
                                             <td className="py-2.5 px-3 text-right font-extrabold text-blue-600 dark:text-blue-400">
-                                                {formatCurrency(
+                                                {formatMoney(
                                                     p.total_amount,
-                                                    activeCurrency,
+                                                    p.currency || activeCurrency,
                                                 )}
                                             </td>
                                         </tr>
@@ -520,10 +502,7 @@ export function PosOverview({
                                 <div className="text-[10px] text-muted-foreground">
                                     Approx Cost:{" "}
                                     <strong className="text-foreground">
-                                        {formatCurrency(
-                                            m.total_cost_used,
-                                            activeCurrency,
-                                        )}
+                                        {fmt(m.total_cost_used)}
                                     </strong>
                                 </div>
                             </div>

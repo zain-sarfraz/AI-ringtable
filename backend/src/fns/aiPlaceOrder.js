@@ -261,7 +261,7 @@ export async function aiPlaceOrder(req, res) {
           .where({ restaurant_id: existingOrder.restaurant_id })
           .select("currency")
           .first();
-        const currCode = restSettings?.currency || targetRest?.currency || "USD";
+        const currCode = restSettings?.currency || targetRest?.currency || "PKR";
         const currInfo = getCurrencyDetails(currCode);
         const totalHints = spokenPriceHints(Number(existingOrder.total_amount ?? existingOrder.total ?? 0), currInfo);
         const orderSpeak = speakOrderNumberForPhone(existingOrder.order_number);
@@ -416,7 +416,7 @@ export async function aiPlaceOrder(req, res) {
 
     const targetRest = await knex("restaurants").where({ id: order.restaurant_id }).select("currency").first();
     const restSettings = await knex("restaurant_settings").where({ restaurant_id: order.restaurant_id }).select("currency").first();
-    const currCode = restSettings?.currency || targetRest?.currency || "USD";
+    const currCode = restSettings?.currency || targetRest?.currency || "PKR";
     const currInfo = getCurrencyDetails(currCode);
     const totalHints = spokenPriceHints(totals.total, currInfo);
     // English number words (TTS-safe) + unit — never Urdu numbers, never decimals
@@ -460,6 +460,25 @@ export async function aiPlaceOrder(req, res) {
         success: false,
         out_of_stock: true,
         message: `Translate and tell the caller in their language: I am sorry, but ${itemsList} is currently out of order and unavailable. Would you like to order another item from our menu instead?`,
+      });
+    }
+    if (e.isBelowMinOrder) {
+      const minAmt = Number(e.minOrderAmount || 0);
+      const curr = String(e.currency || "PKR").toUpperCase();
+      const shortfall = Math.max(0, minAmt - Number(e.subtotal || 0));
+      const speak =
+        `Maaf kijiye, minimum order ${minAmt} ${curr === "PKR" ? "rupees" : curr} hai. ` +
+        `Aapka abhi ka order kam hai. Kuch aur items add karein (about ${shortfall} ${curr === "PKR" ? "rupees" : curr} aur), phir main order confirm kar doon gi.`;
+      return res.status(200).json({
+        success: false,
+        below_minimum_order: true,
+        min_order_amount: minAmt,
+        currency: curr,
+        subtotal: Number(e.subtotal || 0),
+        speak,
+        message:
+          `READ "speak" EXACTLY. Minimum order not met — do NOT invent an order number. ` +
+          `Ask them to add more items, then call place_order again when subtotal reaches at least ${minAmt}. Script: ${speak}`,
       });
     }
     if (e.isBranchError) {

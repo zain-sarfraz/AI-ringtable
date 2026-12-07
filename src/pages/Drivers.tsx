@@ -411,29 +411,31 @@ export default function Drivers() {
                         )}
                       </td>
                       <td className="p-2 align-middle">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => {
-                            setEdit(d);
-                            setOpen(true);
-                          }}
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="text-destructive hover:text-destructive"
-                          onClick={async () => {
-                            if (confirm("Are you sure you want to delete this driver?")) {
-                              await supabase.from("drivers").delete().eq("id", d.id);
-                              void load();
-                            }
-                          }}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
+                        <div className="inline-flex flex-row flex-nowrap items-center gap-0.5">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              setEdit(d);
+                              setOpen(true);
+                            }}
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="text-destructive hover:text-destructive"
+                            onClick={async () => {
+                              if (confirm("Are you sure you want to delete this driver?")) {
+                                await supabase.from("drivers").delete().eq("id", d.id);
+                                void load();
+                              }
+                            }}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   );

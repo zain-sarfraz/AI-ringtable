@@ -42,7 +42,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useCurrency } from "@/hooks/useCurrency";
 import { useReportRestaurants } from "@/hooks/useReportRestaurants";
+import { getCurrencySymbol } from "@/lib/currency";
 import { formatCurrency } from "@/lib/restaurant";
 import { cn } from "@/lib/utils";
 import { PageHeader, PageShell } from "@/components/layout/PageShell";
@@ -122,6 +124,7 @@ const CATEGORY_COLORS = [
 
 export default function ItemReportPage() {
   const { t } = useTranslation(["reports", "common", "orders"]);
+  const { currency, symbol } = useCurrency();
   const { data: meta, isLoading: metaLoading, error: metaError } = useReportRestaurants();
   const restaurants = meta?.restaurants ?? [];
   const [restaurantId, setRestaurantId] = useState("");
@@ -729,7 +732,7 @@ export default function ItemReportPage() {
               <div className="flex items-center gap-4 text-xs font-medium text-muted-foreground">
                 <div className="flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-full bg-indigo-600" />
-                  <span>Revenue ($)</span>
+                  <span>Revenue ({symbol})</span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-full bg-orange-500" />
@@ -765,7 +768,7 @@ export default function ItemReportPage() {
                     axisLine={false}
                     tickLine={false}
                     tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
-                    tickFormatter={(val) => `$${val}`}
+                    tickFormatter={(val) => `${getCurrencySymbol(currency)}${val}`}
                   />
                   <RechartsTooltip
                     content={({ active, payload, label }) => {
@@ -775,7 +778,7 @@ export default function ItemReportPage() {
                             <p className="font-bold text-foreground">{label}, 2026</p>
                             <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400 font-medium">
                               <span className="w-2 h-2 rounded-full bg-indigo-600" />
-                              <span>Revenue: ${payload[0]?.value ?? 0}</span>
+                              <span>Revenue: {formatCurrency(Number(payload[0]?.value ?? 0), currency)}</span>
                             </div>
                             <div className="flex items-center gap-2 text-orange-500 font-medium">
                               <span className="w-2 h-2 rounded-full bg-orange-500" />

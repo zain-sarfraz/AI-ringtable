@@ -371,8 +371,8 @@ export function applyBranchOrdering(prompt, branches) {
   return `${text.trim()}\n\n${block}`;
 }
 
-export function getCurrencyDetails(rawCurrency = "USD") {
-  const code = String(rawCurrency || "USD").trim().toUpperCase();
+export function getCurrencyDetails(rawCurrency = "PKR") {
+  const code = String(rawCurrency || "PKR").trim().toUpperCase();
   const map = {
     PKR: { code: "PKR", symbol: "Rs", urduUnit: "rupees", urduUnitSingular: "rupee", englishUnit: "rupees", exampleUrdu: "five hundred rupees" },
     USD: { code: "USD", symbol: "$", urduUnit: "dollars", urduUnitSingular: "dollar", englishUnit: "dollars", exampleUrdu: "four dollars" },
@@ -597,7 +597,7 @@ export function buildRestaurantVoiceKnowledge({
   preferUrduPrices = false,
   dealClockLabel = null,
 }) {
-  const currency = currencyOverride || settings?.currency || "USD";
+  const currency = currencyOverride || settings?.currency || "PKR";
   const currInfo = getCurrencyDetails(currency);
   const urduPriceMode =
     preferUrduPrices || currInfo.code === "PKR" || currInfo.code === "INR";
@@ -671,6 +671,18 @@ export function buildRestaurantVoiceKnowledge({
     lines.push(`Delivery fee: ${fmtPrice(settings.delivery_fee ?? 0)}`);
     lines.push(`Minimum order: ${fmtPrice(settings.min_order_amount ?? 0)}`);
     lines.push(`Currently accepting orders: ${settings.is_open === false ? "no" : "yes"}`);
+    const minOrderAmt = Number(settings.min_order_amount ?? 0);
+    if (minOrderAmt > 0) {
+      lines.push("");
+      lines.push("## Minimum order (HARD RULE)");
+      lines.push(
+        `- Delivery/pickup food orders MUST reach at least ${fmtPrice(minOrderAmt)} (pre-tax item subtotal) before place_order.`,
+      );
+      lines.push(
+        `- If the caller's cart is below this, politely refuse place_order, tell them the minimum, say how much more is needed, and ask them to add items.`,
+      );
+      lines.push(`- NEVER invent an order number when below minimum.`);
+    }
     lines.push("");
     lines.push("## Bill total (MANDATORY — always speak AFTER-TAX total)");
     lines.push(
@@ -1065,7 +1077,7 @@ export function buildRestaurantVoiceKnowledge({
 export function defaultSynthflowPrompt(
   restaurantName,
   knowledge,
-  currency = "USD",
+  currency = "PKR",
   language = "ur",
   gender = "female",
   options = {}
@@ -1156,6 +1168,7 @@ ${currInfo.code === "PKR" || currInfo.code === "INR" ? `- STRICTLY FORBIDDEN: do
 - ALWAYS speak AFTER-TAX kul raqam. NEVER confirm with only the pre-tax item sum.
 - Bill, say it exactly like this: "Teks include kar ke kul bill [exact AFTER-TAX MUST SPEAK for THIS order] bana hai."
 - SPOKEN WORD: Say "Teks include kar ke kul bill [AFTER-TAX MUST SPEAK] bana hai." Never say individual tax percentage like "8.5 percent tax".
+- MINIMUM ORDER: if settings say a minimum order amount > 0, NEVER call place_order below that pre-tax subtotal. Politely tell the caller the minimum and ask them to add items. If place_order returns below_minimum_order / speak, READ speak EXACTLY.
 =======================================================
 
 =======================================================
@@ -1723,7 +1736,7 @@ export async function loadRestaurantVoiceCatalog(knex, restaurantId) {
   const branches = await loadActiveChildBranches(knex, restaurantId);
   // Prefer restaurant_settings.currency, then restaurants.currency — never silently USD when PKR is set
   const currency =
-    settingsRow?.currency || restaurant?.currency || "USD";
+    settingsRow?.currency || restaurant?.currency || "PKR";
   const settings = settingsRow
     ? { ...settingsRow, currency }
     : { currency, restaurant_id: restaurantId };

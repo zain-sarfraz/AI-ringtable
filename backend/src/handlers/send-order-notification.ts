@@ -11,9 +11,9 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-function fmt(n: number, currency = "USD") {
+function fmt(n: number, currency = "PKR") {
   try { return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(n); }
-  catch { return `$${n.toFixed(2)}`; }
+  catch { return `${currency} ${Number(n || 0).toFixed(2)}`; }
 }
 
 async function sendEmail(to: string, subject: string, html: string) {
@@ -78,7 +78,7 @@ export async function handler(req: Request): Promise<Response> {
       const { data: items } = await supabase.from("order_items").select("*").eq("order_id", row.order_id);
       const { data: settings } = await supabase.from("restaurant_settings").select("*").eq("restaurant_id", order.restaurant_id).maybeSingle();
       const restaurantName = settings?.name || "Restaurant";
-      const currency = settings?.currency || "USD";
+      const currency = settings?.currency || "PKR";
       const trackUrl = `${process.env.SUPABASE_URL?.replace(/\/$/, "")}/track/${order.tracking_code}`;
 
       if (row.channel === "email" && row.event === "confirmed") {

@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, Dialog
 import { Badge } from "@/components/ui/badge";
 import { Pencil, Plus, Ticket, Trash2, Search, Calendar, Hash } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { useCurrency } from "@/hooks/useCurrency";
 import { formatCurrency } from "@/lib/restaurant";
 import { PageHeader, PageShell } from "@/components/layout/PageShell";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -38,6 +39,7 @@ export default function Coupons() {
   const { t } = useTranslation(["coupons", "common"]);
   const { toast } = useToast();
   const { restaurantId, loading: activeRestaurantLoading } = useActiveRestaurant();
+  const { symbol } = useCurrency();
   const [discounts, setDiscounts] = useState<Discount[]>([]);
   const [discDialog, setDiscDialog] = useState(false);
   const [editDisc, setEditDisc] = useState<Discount | null>(null);
@@ -211,7 +213,7 @@ export default function Coupons() {
                       )}
                     </td>
                     <td className="px-6 py-4 text-right">
-                      <div className="flex justify-end gap-2">
+                      <div className="inline-flex flex-row flex-nowrap items-center justify-end gap-2">
                         <Button 
                           size="icon" 
                           variant="ghost" 
@@ -299,7 +301,7 @@ function DiscountForm({ initial, onSubmit }: { initial: Discount | null; onSubmi
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="percentage">{t("coupons:percentage", "Percentage (%)")}</SelectItem>
-                <SelectItem value="fixed">{t("coupons:fixedAmount", "Fixed Amount ($)")}</SelectItem>
+                <SelectItem value="fixed">{t("coupons:fixedAmount", `Fixed Amount (${symbol})`)}</SelectItem>
               </SelectContent>
             </Select>
           </div>

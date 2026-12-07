@@ -392,7 +392,7 @@ export async function aiOrderStatus(req, res) {
 
     const targetRest = await knex("restaurants").where({ id: order.restaurant_id }).select("currency").first();
     const restSettings = await knex("restaurant_settings").where({ restaurant_id: order.restaurant_id }).select("currency").first();
-    const currCode = restSettings?.currency || targetRest?.currency || "USD";
+    const currCode = restSettings?.currency || targetRest?.currency || "PKR";
     const currInfo = getCurrencyDetails(currCode);
     const totalHints = spokenPriceHints(Number(order.total_amount || 0), currInfo);
     const urduTotal = totalHints.urduSpeak;

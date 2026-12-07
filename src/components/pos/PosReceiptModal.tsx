@@ -5,7 +5,8 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
-import { formatCurrency, formatDate } from "@/i18n/formatters";
+import { formatDate } from "@/i18n/formatters";
+import { useCurrency } from "@/hooks/useCurrency";
 import { CheckCircle2, Printer, Store } from "lucide-react";
 import { useRef } from "react";
 
@@ -37,6 +38,7 @@ export interface ReceiptData {
         notes?: string;
     }>;
     restaurant_name?: string;
+    currency?: string | null;
 }
 
 interface PosReceiptModalProps {
@@ -53,6 +55,7 @@ export function PosReceiptModal({
     currency,
 }: PosReceiptModalProps) {
     const printRef = useRef<HTMLDivElement>(null);
+    const { fmt } = useCurrency(receipt?.currency || currency);
 
     if (!receipt) return null;
 
@@ -225,10 +228,7 @@ export function PosReceiptModal({
                                             {item.quantity}
                                         </td>
                                         <td className="text-right py-1 font-semibold">
-                                            {formatCurrency(
-                                                item.quantity * item.unit_price,
-                                                currency,
-                                            )}
+                                            {fmt(item.quantity * item.unit_price)}
                                         </td>
                                     </tr>
                                 ))}
@@ -242,18 +242,14 @@ export function PosReceiptModal({
                             <div className="flex justify-between">
                                 <span className="text-gray-600">Subtotal:</span>
                                 <span>
-                                    {formatCurrency(receipt.subtotal, currency)}
+                                    {fmt(receipt.subtotal)}
                                 </span>
                             </div>
                             {Boolean(receipt.discount) && (
                                 <div className="flex justify-between text-emerald-700">
                                     <span>Discount:</span>
                                     <span>
-                                        -
-                                        {formatCurrency(
-                                            receipt.discount,
-                                            currency,
-                                        )}
+                                        -{fmt(receipt.discount)}
                                     </span>
                                 </div>
                             )}
@@ -261,17 +257,14 @@ export function PosReceiptModal({
                                 <div className="flex justify-between text-gray-600">
                                     <span>Tax:</span>
                                     <span>
-                                        +{formatCurrency(receipt.tax, currency)}
+                                        +{fmt(receipt.tax)}
                                     </span>
                                 </div>
                             )}
                             <div className="flex justify-between text-sm font-extrabold pt-1 border-t border-dashed border-gray-400">
                                 <span>TOTAL:</span>
                                 <span>
-                                    {formatCurrency(
-                                        receipt.total_amount,
-                                        currency,
-                                    )}
+                                    {fmt(receipt.total_amount)}
                                 </span>
                             </div>
 
@@ -319,10 +312,7 @@ export function PosReceiptModal({
                                                             {pmt.method}:
                                                         </span>
                                                         <span className="font-medium">
-                                                            {formatCurrency(
-                                                                pmt.amount,
-                                                                currency,
-                                                            )}
+                                                            {fmt(pmt.amount)}
                                                         </span>
                                                     </div>
                                                 ),
@@ -338,19 +328,13 @@ export function PosReceiptModal({
                                                     Cash Received:
                                                 </span>
                                                 <span>
-                                                    {formatCurrency(
-                                                        receipt.cash_tendered,
-                                                        currency,
-                                                    )}
+                                                    {fmt(receipt.cash_tendered)}
                                                 </span>
                                             </div>
                                             <div className="flex justify-between font-bold text-black">
                                                 <span>Change Returned:</span>
                                                 <span>
-                                                    {formatCurrency(
-                                                        receipt.change_due || 0,
-                                                        currency,
-                                                    )}
+                                                    {fmt(receipt.change_due || 0)}
                                                 </span>
                                             </div>
                                         </>

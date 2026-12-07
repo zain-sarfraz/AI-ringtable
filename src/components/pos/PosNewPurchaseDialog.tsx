@@ -14,7 +14,7 @@ import { Plus, Trash2, Loader2, ShoppingCart } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { getApiBase } from "@/lib/apiBase";
 import { getToken } from "@/lib/authStorage";
-import { formatCurrency, getCurrencySymbol, getDefaultCurrency } from "@/i18n/formatters";
+import { useCurrency } from "@/hooks/useCurrency";
 
 interface RawMaterial {
   id: string;
@@ -62,8 +62,7 @@ export function PosNewPurchaseDialog({
   onOpenAddMaterial,
 }: Props) {
   const { toast } = useToast();
-  const activeCurrency = currency || getDefaultCurrency();
-  const symbol = getCurrencySymbol(activeCurrency);
+  const { symbol, fmt } = useCurrency(currency);
   const [supplierId, setSupplierId] = useState("");
 
   useEffect(() => {
@@ -146,7 +145,7 @@ export function PosNewPurchaseDialog({
 
       toast({
         title: "✅ Purchase Recorded",
-        description: `Successfully added purchase of ${formatCurrency(totalAmount, activeCurrency)}. Raw material stock updated!`,
+        description: `Successfully added purchase of ${fmt(totalAmount)}. Raw material stock updated!`,
       });
 
       onOpenChange(false);
@@ -309,7 +308,7 @@ export function PosNewPurchaseDialog({
                     </div>
 
                     <div className="col-span-2 text-right font-bold text-foreground">
-                      {formatCurrency(lineTotal, activeCurrency)}
+                      {fmt(lineTotal)}
                     </div>
 
                     <div className="col-span-1 text-center">
@@ -340,7 +339,7 @@ export function PosNewPurchaseDialog({
 
                 <div className="flex items-center gap-2 text-sm font-bold">
                   <span className="text-muted-foreground text-xs uppercase font-semibold">Total Cost:</span>
-                  <span className="text-primary text-base font-extrabold">{formatCurrency(totalAmount, activeCurrency)}</span>
+                  <span className="text-primary text-base font-extrabold">{fmt(totalAmount)}</span>
                 </div>
               </div>
             </div>

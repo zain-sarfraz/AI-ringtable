@@ -37,6 +37,7 @@ import { useActiveRestaurant } from "@/hooks/useActiveRestaurant";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "react-i18next";
 import { formatCurrency } from "@/i18n/formatters";
+import { useCurrency } from "@/hooks/useCurrency";
 import { cn } from "@/lib/utils";
 import { getApiBase } from "@/lib/apiBase";
 import { getToken } from "@/lib/authStorage";
@@ -94,8 +95,10 @@ export function CreateManualOrderDialog({
   const { t } = useTranslation(["orders", "common"]);
   const { toast } = useToast();
   const { restaurantId: activeRestaurantId } = useActiveRestaurant();
+  const { currency, fmt } = useCurrency();
 
   const [internalOpen, setInternalOpen] = useState(false);
+  const [minOrderAmount, setMinOrderAmount] = useState(0);
   const isControlled = openProp !== undefined;
   const open = isControlled ? Boolean(openProp) : internalOpen;
   const setOpen = (v: boolean) => {
@@ -159,6 +162,39 @@ export function CreateManualOrderDialog({
           } catch {
             // heal is best-effort; UI fallback below still covers display
           }
+        }
+
+        // Load minimum order amount (branch → parent fallback)
+        if (activeRestaurantId) {
+          try {
+            const { data: ownSettings } = await supabase
+              .from("restaurant_settings")
+              .select("min_order_amount")
+              .eq("restaurant_id", activeRestaurantId)
+              .maybeSingle();
+            let minAmt = Number((ownSettings as { min_order_amount?: number } | null)?.min_order_amount || 0);
+            if (minAmt <= 0) {
+              const { data: rest } = await supabase
+                .from("restaurants")
+                .select("parent_restaurant_id")
+                .eq("id", activeRestaurantId)
+                .maybeSingle();
+              const parentId = (rest as { parent_restaurant_id?: string | null } | null)?.parent_restaurant_id;
+              if (parentId) {
+                const { data: parentSettings } = await supabase
+                  .from("restaurant_settings")
+                  .select("min_order_amount")
+                  .eq("restaurant_id", parentId)
+                  .maybeSingle();
+                minAmt = Number((parentSettings as { min_order_amount?: number } | null)?.min_order_amount || 0);
+              }
+            }
+            if (isMounted) setMinOrderAmount(minAmt > 0 ? minAmt : 0);
+          } catch {
+            if (isMounted) setMinOrderAmount(0);
+          }
+        } else if (isMounted) {
+          setMinOrderAmount(0);
         }
 
         // 1. Fetch menu items for the active restaurant only
@@ -346,6 +382,11 @@ interface AddToCartParams {
 
   const subtotal = cart.reduce((s, c) => s + c.unit_price * c.quantity, 0);
   const total = subtotal;
+  const belowMinOrder =
+    orderType !== "dine_in" &&
+    minOrderAmount > 0 &&
+    cart.length > 0 &&
+    subtotal < minOrderAmount;
 
   const resetForm = () => {
     setCustomerName("");
@@ -449,6 +490,14 @@ interface AddToCartParams {
         variant: "destructive",
         title: t("common:validationError", "Validation Error"),
         description: t("orders:cartEmpty", "Please add at least one item."),
+      });
+      return;
+    }
+    if (orderType !== "dine_in" && minOrderAmount > 0 && subtotal < minOrderAmount) {
+      toast({
+        variant: "destructive",
+        title: "Minimum order not met",
+        description: `Minimum order is ${fmt(minOrderAmount)}. Add ${fmt(minOrderAmount - subtotal)} more to place this order.`,
       });
       return;
     }
@@ -1043,8 +1092,21 @@ interface AddToCartParams {
                   {/* Total row */}
                   <div className="flex items-center justify-between px-3 py-2.5 bg-muted/40 font-bold text-sm">
                     <span className="text-foreground">{t("common:total", "Total")}</span>
-                    <span className="text-primary text-base font-extrabold">{formatCurrency(total)}</span>
+                    <span className="text-primary text-base font-extrabold">{formatCurrency(total, currency)}</span>
                   </div>
+                  {orderType !== "dine_in" && minOrderAmount > 0 && (
+                    <div
+                      className={`px-3 py-2 text-xs font-medium ${
+                        belowMinOrder
+                          ? "bg-amber-500/15 text-amber-800 dark:text-amber-200"
+                          : "bg-muted/50 text-muted-foreground"
+                      }`}
+                    >
+                      {belowMinOrder
+                        ? `Minimum order is ${fmt(minOrderAmount)}. Add ${fmt(minOrderAmount - subtotal)} more.`
+                        : `Minimum order: ${fmt(minOrderAmount)}`}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -1057,7 +1119,7 @@ interface AddToCartParams {
           </Button>
           <Button
             onClick={handleSubmit}
-            disabled={submitting || cart.length === 0 || !customerName.trim()}
+            disabled={submitting || cart.length === 0 || !customerName.trim() || belowMinOrder}
             className="gradient-primary text-primary-foreground gap-2 min-w-[130px] h-9 text-xs font-semibold"
           >
             {submitting ? (
@@ -1067,7 +1129,9 @@ interface AddToCartParams {
             )}
             {submitting
               ? t("orders:placingOrder", "Placing order...")
-              : t("orders:placeOrder", "Place Order")}
+              : belowMinOrder
+                ? `Min. ${fmt(minOrderAmount)} required`
+                : t("orders:placeOrder", "Place Order")}
           </Button>
         </DialogFooter>
       </DialogContent>

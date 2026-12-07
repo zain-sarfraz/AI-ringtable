@@ -30,7 +30,7 @@ export async function syncRestaurantMenuToAgent(req, res) {
     if (!ELEVENLABS_API_KEY) throw new Error("ElevenLabs API key is missing. Please connect ElevenLabs first.");
 
     const catalog = await loadRestaurantVoiceCatalog(knex, restaurant_id);
-    const currency = catalog.settings?.currency || r.currency || "USD";
+    const currency = catalog.settings?.currency || r.currency || "PKR";
     const preferUrduPrices =
       !r.agent_language ||
       String(r.agent_language).toLowerCase().startsWith("ur") ||

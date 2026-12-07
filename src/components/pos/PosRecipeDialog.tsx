@@ -16,7 +16,7 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { formatCurrency, getDefaultCurrency } from "@/i18n/formatters";
+import { useCurrency } from "@/hooks/useCurrency";
 import { getApiBase } from "@/lib/apiBase";
 import { getToken } from "@/lib/authStorage";
 import { ChefHat, Loader2, Plus, Sparkles, Trash2 } from "lucide-react";
@@ -82,7 +82,7 @@ export function PosRecipeDialog({
     onSaved,
 }: Props) {
     const { toast } = useToast();
-    const activeCurrency = currency || getDefaultCurrency();
+    const { fmt } = useCurrency(currency);
     const [selectedDishId, setSelectedDishId] = useState("");
     const [name, setName] = useState("");
     const [description, setDescription] = useState("");
@@ -340,14 +340,14 @@ export function PosRecipeDialog({
                             <span>
                                 Selling Price:{" "}
                                 <strong className="text-foreground">
-                                    {formatCurrency(sellingPrice, activeCurrency)}
+                                    {fmt(sellingPrice)}
                                 </strong>
                             </span>
                             <span>·</span>
                             <span>
                                 Food Cost:{" "}
                                 <strong className="text-foreground">
-                                    {formatCurrency(totalFoodCost, activeCurrency)}
+                                    {fmt(totalFoodCost)}
                                 </strong>
                             </span>
                             <span>·</span>
@@ -388,7 +388,7 @@ export function PosRecipeDialog({
                                         dishOptions.map((d) => (
                                             <SelectItem key={d.id} value={d.id}>
                                                 {d.name} (
-                                                {formatCurrency(d.price, activeCurrency)}){" "}
+                                                {fmt(d.price)}){" "}
                                                 {d.hasRecipe
                                                     ? "✓ Already Mapped"
                                                     : "• Not Mapped"}
@@ -479,10 +479,7 @@ export function PosRecipeDialog({
                                                         >
                                                             {m.name} ({m.unit})
                                                             ·{" "}
-                                                            {formatCurrency(
-                                                                m.cost_price,
-                                                                activeCurrency,
-                                                            )}
+                                                            {fmt(m.cost_price)}
                                                             /{m.unit}
                                                         </SelectItem>
                                                     ))}
@@ -512,7 +509,7 @@ export function PosRecipeDialog({
                                         </div>
 
                                         <div className="col-span-2 text-right font-medium text-foreground">
-                                            {formatCurrency(cost, activeCurrency)}
+                                            {fmt(cost)}
                                         </div>
 
                                         <div className="col-span-1 text-center">
@@ -549,7 +546,7 @@ export function PosRecipeDialog({
                                             Food Cost:{" "}
                                         </span>
                                         <strong className="text-foreground">
-                                            {formatCurrency(totalFoodCost, activeCurrency)}
+                                            {fmt(totalFoodCost)}
                                         </strong>
                                     </div>
                                     <div>
@@ -557,13 +554,12 @@ export function PosRecipeDialog({
                                             Gross Profit:{" "}
                                         </span>
                                         <strong className="text-emerald-500 font-bold">
-                                            {formatCurrency(
+                                            {fmt(
                                                 Math.max(
                                                     0,
                                                     sellingPrice -
                                                         totalFoodCost,
                                                 ),
-                                                activeCurrency,
                                             )}{" "}
                                             ({profitMargin}%)
                                         </strong>

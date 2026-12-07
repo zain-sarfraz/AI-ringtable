@@ -51,7 +51,6 @@ import {
     Store,
     Trash2,
     User,
-    UserCog,
     UserPlus,
     Users,
 } from "lucide-react";
@@ -642,8 +641,8 @@ export default function TeamMembersPage() {
         }
         if (r === "staff") {
             return (
-                <Badge className="bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 gap-1 font-semibold">
-                    <UserCog className="h-3 w-3" />{" "}
+                <Badge className="gap-1 rounded-full border-primary/20 bg-primary/10 px-2.5 py-0.5 font-semibold text-primary shadow-none hover:bg-primary/10">
+                    <Shield className="h-3 w-3" />
                     {t("users:roleStaff", "Staff")}
                 </Badge>
             );
@@ -944,7 +943,7 @@ export default function TeamMembersPage() {
                         </div>
                     ) : (
                         <>
-                            {/* Mobile / tablet cards */}
+                            {/* Mobile cards — avatar / role / status layout */}
                             <div className="space-y-3 p-3 md:hidden">
                                 {filteredMembers.map((row) => {
                                     const canEditRow =
@@ -955,175 +954,96 @@ export default function TeamMembersPage() {
                                                 row.member_role === "manager" ||
                                                 row.user_id === user?.id)
                                         );
-                                    const canSwitchRole =
-                                        canEditRow &&
-                                        row.member_role !== "owner";
+                                    const canDelete = canDeleteMember(row);
+                                    const showMenu =
+                                        canManageMembers &&
+                                        (canEditRow || canDelete);
+                                    const initial = (
+                                        row.full_name ||
+                                        row.email ||
+                                        "U"
+                                    )
+                                        .charAt(0)
+                                        .toUpperCase();
 
                                     return (
                                         <div
                                             key={row.id}
-                                            className="rounded-xl border border-border/70 bg-muted/10 p-3.5"
+                                            className="flex items-center gap-3 rounded-2xl border border-border/70 bg-card px-3.5 py-3.5 shadow-xs"
                                         >
-                                            <div className="flex items-start gap-3">
-                                                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
-                                                    {(
-                                                        row.full_name ||
-                                                        row.email ||
-                                                        "U"
-                                                    )
-                                                        .charAt(0)
-                                                        .toUpperCase()}
-                                                </div>
-                                                <div className="min-w-0 flex-1 space-y-1">
-                                                    <p className="truncate text-sm font-bold text-foreground">
-                                                        {row.full_name ||
-                                                            "Team Member"}
-                                                    </p>
-                                                    <p className="flex min-w-0 items-center gap-1 truncate text-[11px] text-muted-foreground">
-                                                        <Mail className="h-3 w-3 shrink-0" />
-                                                        <span className="truncate">
-                                                            {row.email}
-                                                        </span>
-                                                    </p>
-                                                    {!isSuperAdmin ? (
-                                                        <p className="flex items-center gap-1.5 text-[11px] font-semibold text-foreground">
-                                                            <Store className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                                                            <span className="truncate">
-                                                                {
-                                                                    row.restaurant_name
-                                                                }
-                                                            </span>
-                                                        </p>
-                                                    ) : null}
-                                                </div>
-                                                {canManageMembers ? (
-                                                    <div className="flex shrink-0 items-center gap-0.5">
-                                                        {canEditRow ? (
-                                                            <Button
-                                                                variant="ghost"
-                                                                size="icon"
-                                                                className="h-8 w-8 rounded-lg"
-                                                                title="Edit team member"
-                                                                onClick={() =>
-                                                                    openEdit(
-                                                                        row,
-                                                                    )
-                                                                }
-                                                            >
-                                                                <Pencil className="h-4 w-4" />
-                                                            </Button>
-                                                        ) : null}
-                                                        {canDeleteMember(
-                                                            row,
-                                                        ) ? (
-                                                            <Button
-                                                                variant="ghost"
-                                                                size="icon"
-                                                                className="h-8 w-8 rounded-lg text-destructive hover:bg-destructive/10"
-                                                                title="Remove Team Member"
-                                                                onClick={() =>
-                                                                    handleDeleteMember(
-                                                                        row,
-                                                                    )
-                                                                }
-                                                            >
-                                                                <Trash2 className="h-4 w-4" />
-                                                            </Button>
-                                                        ) : (
-                                                            <Button
-                                                                variant="ghost"
-                                                                size="icon"
-                                                                className="h-8 w-8 cursor-not-allowed rounded-lg opacity-40"
-                                                                disabled
-                                                                title={
-                                                                    row.member_role ===
-                                                                    "owner"
-                                                                        ? "Owner cannot be removed"
-                                                                        : "You cannot delete your own account"
-                                                                }
-                                                            >
-                                                                <Trash2 className="h-4 w-4" />
-                                                            </Button>
-                                                        )}
-                                                    </div>
-                                                ) : null}
+                                            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-base font-bold text-primary">
+                                                {initial}
                                             </div>
 
-                                            <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border/50 pt-3">
-                                                {getRoleBadge(row.member_role)}
-                                                {canSwitchRole ? (
-                                                    <Select
-                                                        defaultValue={
-                                                            row.member_role
-                                                        }
-                                                        onValueChange={(v) =>
-                                                            handleUpdateRole(
-                                                                row.id,
-                                                                v,
-                                                            )
-                                                        }
-                                                    >
-                                                        <SelectTrigger className="h-8 w-full max-w-[11rem] border-border/50 bg-background text-xs sm:w-32">
-                                                            <SelectValue />
-                                                        </SelectTrigger>
-                                                        <SelectContent>
-                                                            {(canAssignAdminRole ||
-                                                                row.member_role ===
-                                                                    "admin") && (
-                                                                <SelectItem
-                                                                    value="admin"
-                                                                    disabled={
-                                                                        !canAssignAdminRole &&
-                                                                        row.member_role ===
-                                                                            "admin"
-                                                                    }
-                                                                >
-                                                                    {t(
-                                                                        "users:roleAdmin",
-                                                                        "Admin",
-                                                                    )}
-                                                                </SelectItem>
+                                            <div className="min-w-0 flex-1 space-y-1.5">
+                                                <div className="min-w-0">
+                                                    <p className="truncate text-[15px] font-bold leading-snug text-foreground">
+                                                        {row.full_name ||
+                                                            t(
+                                                                "users:teamMemberFallback",
+                                                                "Team Member",
                                                             )}
-                                                            {isRestaurantAdmin && (
-                                                                <SelectItem value="manager">
-                                                                    {t(
-                                                                        "users:roleManager",
-                                                                        "Manager",
-                                                                    )}
-                                                                </SelectItem>
-                                                            )}
-                                                            <SelectItem value="kitchen">
-                                                                {t(
-                                                                    "users:roleKitchen",
-                                                                    "Kitchen",
-                                                                )}
-                                                            </SelectItem>
-                                                            <SelectItem value="receptionist">
-                                                                {t(
-                                                                    "users:roleReceptionist",
-                                                                    "Receptionist",
-                                                                )}
-                                                            </SelectItem>
-                                                            <SelectItem value="staff">
-                                                                {t(
-                                                                    "users:roleStaff",
-                                                                    "Staff",
-                                                                )}
-                                                            </SelectItem>
-                                                        </SelectContent>
-                                                    </Select>
-                                                ) : null}
-                                                <span className="ml-auto text-[11px] text-muted-foreground">
-                                                    {formatDate(
-                                                        row.created_at,
-                                                        {
-                                                            month: "short",
-                                                            day: "numeric",
-                                                            year: "numeric",
-                                                        },
+                                                    </p>
+                                                    <p className="truncate text-xs leading-snug text-muted-foreground">
+                                                        {row.email}
+                                                    </p>
+                                                </div>
+
+                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                    {getRoleBadge(
+                                                        row.member_role,
                                                     )}
-                                                </span>
+                                                    <Badge className="inline-flex items-center gap-1.5 rounded-full border-0 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 shadow-none hover:bg-emerald-500/15 dark:bg-emerald-500/20 dark:text-emerald-300">
+                                                        <span
+                                                            aria-hidden
+                                                            className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500"
+                                                        />
+                                                        {t(
+                                                            "users:statusActive",
+                                                            "Active",
+                                                        )}
+                                                    </Badge>
+                                                </div>
                                             </div>
+
+                                            {showMenu ? (
+                                                <div className="flex shrink-0 flex-row items-center gap-0.5">
+                                                    {canEditRow ? (
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="icon"
+                                                            className="h-8 w-8 rounded-lg text-foreground/70 hover:bg-muted hover:text-foreground"
+                                                            title={t(
+                                                                "common:edit",
+                                                                "Edit",
+                                                            )}
+                                                            onClick={() =>
+                                                                openEdit(row)
+                                                            }
+                                                        >
+                                                            <Pencil className="h-4 w-4" />
+                                                        </Button>
+                                                    ) : null}
+                                                    {canDelete ? (
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="icon"
+                                                            className="h-8 w-8 rounded-lg text-destructive hover:bg-destructive/10"
+                                                            title={t(
+                                                                "common:remove",
+                                                                "Remove",
+                                                            )}
+                                                            onClick={() =>
+                                                                handleDeleteMember(
+                                                                    row,
+                                                                )
+                                                            }
+                                                        >
+                                                            <Trash2 className="h-4 w-4" />
+                                                        </Button>
+                                                    ) : null}
+                                                </div>
+                                            ) : null}
                                         </div>
                                     );
                                 })}
@@ -1311,7 +1231,7 @@ export default function TeamMembersPage() {
 
                                                     {canManageMembers && (
                                                         <TableCell className="px-4 py-4 text-right sm:px-6">
-                                                            <div className="inline-flex items-center justify-end gap-1">
+                                                            <div className="inline-flex flex-row flex-nowrap items-center justify-end gap-1">
                                                                 {!(
                                                                     authRole ===
                                                                         "manager" &&

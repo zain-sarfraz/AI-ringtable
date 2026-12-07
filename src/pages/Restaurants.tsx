@@ -16,6 +16,7 @@ import { useToast } from "@/hooks/use-toast";
 import { getApiBase, resolveMediaUrl } from "@/lib/apiBase";
 import { getToken } from "@/lib/authStorage";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { DEFAULT_CURRENCY } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import { PageHeader, PageShell } from "@/components/layout/PageShell";
 
@@ -399,6 +400,7 @@ export default function Restaurants() {
           address: form.address || null,
           logo_url,
           cover_image_url,
+          currency: DEFAULT_CURRENCY,
           ...telephonyPayload,
         }).select().single();
         if (error) throw error;
@@ -409,6 +411,7 @@ export default function Restaurants() {
         const { error: settingsErr } = await supabase.from("restaurant_settings").insert({
           restaurant_id: restaurantId,
           name: form.name,
+          currency: DEFAULT_CURRENCY,
         });
         if (settingsErr) throw settingsErr;
 
@@ -967,7 +970,7 @@ export default function Restaurants() {
                         )}
                       </TableCell>
                       <TableCell className="text-right">
-                        <div className="flex justify-end gap-1">
+                        <div className="inline-flex flex-row flex-nowrap items-center justify-end gap-1">
                           <Button
                             asChild
                             size="icon"

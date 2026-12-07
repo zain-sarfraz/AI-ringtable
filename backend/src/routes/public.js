@@ -466,6 +466,48 @@ router.post("/orders", async (req, res) => {
       return res.status(400).json({ error: "Table is required for dine-in orders" });
     }
 
+    // Enforce restaurant minimum order for delivery / pickup (not dine-in)
+    if (!isDineIn) {
+      const settingsRestaurantId = branch_id || restaurant_id;
+      let restSettings = await trx("restaurant_settings")
+        .where({ restaurant_id: settingsRestaurantId })
+        .first()
+        .catch(() => null);
+      if (!restSettings || Number(restSettings.min_order_amount || 0) <= 0) {
+        const restRow = await trx("restaurants")
+          .where({ id: settingsRestaurantId })
+          .select("parent_restaurant_id")
+          .first()
+          .catch(() => null);
+        const parentId = restRow?.parent_restaurant_id || (branch_id ? restaurant_id : null);
+        if (parentId) {
+          const parentSettings = await trx("restaurant_settings")
+            .where({ restaurant_id: parentId })
+            .first()
+            .catch(() => null);
+          if (parentSettings && Number(parentSettings.min_order_amount || 0) > 0) {
+            restSettings = parentSettings;
+          }
+        }
+      }
+      const minOrder = Number(restSettings?.min_order_amount || 0);
+      const linesSubtotal = Array.isArray(lines)
+        ? lines.reduce((sum, l) => sum + (Number(l.line_total) || Number(l.unit_price || 0) * Math.max(1, Number(l.quantity) || 1)), 0)
+        : 0;
+      const orderSubtotal = linesSubtotal > 0 ? linesSubtotal : Number(subtotal) || 0;
+      if (minOrder > 0 && orderSubtotal < minOrder) {
+        const currency = String(restSettings?.currency || "PKR").toUpperCase();
+        await trx.rollback();
+        return res.status(400).json({
+          error: `Minimum order is ${minOrder} ${currency}. Add more items to place your order.`,
+          code: "below_minimum_order",
+          min_order_amount: minOrder,
+          currency,
+          subtotal: orderSubtotal,
+        });
+      }
+    }
+
     let targetRestaurantId = branch_id || restaurant_id;
     let autoAssigned = isDineIn || isPickup;
     let assignedBranchDistanceKm = null;

@@ -50,7 +50,7 @@ export async function seedAdminUser(connectionString) {
         );
         await client.query(
           `INSERT INTO restaurant_settings (restaurant_id, name, currency, is_open)
-           VALUES ($1, 'Royal Restaurant', 'USD', true)
+           VALUES ($1, 'Royal Restaurant', 'PKR', true)
            ON CONFLICT (id) DO NOTHING`,
           [royalRestaurantId]
         );

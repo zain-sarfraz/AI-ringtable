@@ -26,7 +26,7 @@ function buildMenuDoc(opts: {
   lines.push(`# ${restaurantName} — Menu and Information`);
   lines.push("");
   if (settings) {
-    lines.push(`Currency: ${settings.currency || "USD"}`);
+    lines.push(`Currency: ${settings.currency || "PKR"}`);
     if (settings.address) lines.push(`Address: ${settings.address}`);
     if (settings.phone) lines.push(`Phone: ${settings.phone}`);
     lines.push(`Tax rate: ${settings.tax_rate ?? 0}%`);

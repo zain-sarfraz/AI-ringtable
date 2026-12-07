@@ -253,7 +253,7 @@ export default function Agents() {
                   <AgentDetailsPanel agentId={agent.id} />
                 )}
 
-                <div className="flex items-center gap-1 pt-2">
+                <div className="flex flex-row flex-nowrap items-center gap-1 pt-2">
                   {agent.is_default ? (
                     <Button variant="outline" size="sm" disabled className="flex-1">
                       <CheckCircle2 className="h-4 w-4 mr-1" /> Default

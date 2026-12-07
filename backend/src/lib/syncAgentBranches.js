@@ -20,7 +20,7 @@ export async function pushBranchListToAgent(knex, parentRestaurantId) {
   if (!restaurant?.synthflow_agent_id) return;
 
   const catalog = await loadRestaurantVoiceCatalog(knex, parentRestaurantId);
-  const currency = catalog.settings?.currency || restaurant.currency || "USD";
+  const currency = catalog.settings?.currency || restaurant.currency || "PKR";
   const agentLanguage = restaurant.agent_language || "ur";
   const preferUrduPrices =
     !agentLanguage || String(agentLanguage).toLowerCase().startsWith("ur") || currency === "PKR";

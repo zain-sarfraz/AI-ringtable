@@ -29,6 +29,8 @@ import {
   Cell,
   Legend,
 } from "recharts";
+import { formatCompactMoney } from "@/lib/currency";
+import { useCurrency } from "@/hooks/useCurrency";
 import { formatCurrency } from "@/lib/restaurant";
 import { cn } from "@/lib/utils";
 import { PageHeader, PageShell } from "@/components/layout/PageShell";
@@ -53,6 +55,7 @@ interface EarningStats {
 
 export default function Earnings() {
   const { t } = useTranslation(["superAdmin", "reports", "common"]);
+  const { currency } = useCurrency();
   const [selectedRestaurantId, setSelectedRestaurantId] = useState<string>("all");
 
   // Fetch earnings data (only restaurants with completed orders)
@@ -240,7 +243,7 @@ export default function Earnings() {
                 <BarChart data={chartData} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
                   <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }} />
-                  <YAxis axisLine={false} tickLine={false} tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }} tickFormatter={(value) => `$${value}`} />
+                  <YAxis axisLine={false} tickLine={false} tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }} tickFormatter={(value) => formatCompactMoney(value, currency, 0)} />
                   <ReChartsTooltip 
                     cursor={{ fill: 'hsl(var(--muted)/0.5)' }}
                     contentStyle={{ backgroundColor: 'hsl(var(--card))', borderRadius: '12px', border: '1px solid hsl(var(--border))', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}

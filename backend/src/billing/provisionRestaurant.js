@@ -91,6 +91,7 @@ export async function provisionPaidSignup(knex, subscription, {
           name: restaurantName,
           slug,
           contact_email: email,
+          currency: "PKR",
           is_active: true,
           is_branch: false,
           subscription_plan: locked.plan,
@@ -103,6 +104,7 @@ export async function provisionPaidSignup(knex, subscription, {
         restaurant_id: restaurantId,
         name: restaurantName,
         email,
+        currency: "PKR",
       });
 
       // One restaurant portal per owner email

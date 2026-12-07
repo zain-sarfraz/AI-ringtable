@@ -44,7 +44,9 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Checkbox } from "@/components/ui/checkbox";
+import { useCurrency } from "@/hooks/useCurrency";
 import { useReportRestaurants } from "@/hooks/useReportRestaurants";
+import { getCurrencySymbol } from "@/lib/currency";
 import { formatCurrency } from "@/lib/restaurant";
 import { formatDate } from "@/i18n/formatters";
 import { cn } from "@/lib/utils";
@@ -113,6 +115,7 @@ type CustomerAnalyticsResponse = {
 
 export default function CustomerAnalyticsPage() {
   const { t } = useTranslation(["reports", "common", "orders"]);
+  const { currency } = useCurrency();
   const { data: meta, isLoading: metaLoading, error: metaError } = useReportRestaurants();
   const restaurants = meta?.restaurants ?? [];
   const [restaurantId, setRestaurantId] = useState("");
@@ -768,7 +771,7 @@ export default function CustomerAnalyticsPage() {
                     axisLine={false}
                     tickLine={false}
                     tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
-                    tickFormatter={(val) => `$${val}`}
+                    tickFormatter={(val) => `${getCurrencySymbol(currency)}${val}`}
                   />
                   <RechartsTooltip
                     content={({ active, payload, label }) => {
@@ -778,11 +781,11 @@ export default function CustomerAnalyticsPage() {
                             <p className="font-bold text-foreground">{label}, 2026</p>
                             <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400 font-medium">
                               <span className="w-2 h-2 rounded-full bg-indigo-600" />
-                              <span>One-time: ${payload[0]?.value ?? 0}</span>
+                              <span>One-time: {formatCurrency(Number(payload[0]?.value ?? 0), currency)}</span>
                             </div>
                             <div className="flex items-center gap-2 text-orange-500 font-medium">
                               <span className="w-2 h-2 rounded-full bg-orange-500" />
-                              <span>Repeat: ${payload[1]?.value ?? 0}</span>
+                              <span>Repeat: {formatCurrency(Number(payload[1]?.value ?? 0), currency)}</span>
                             </div>
                           </div>
                         );

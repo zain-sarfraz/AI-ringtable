@@ -288,7 +288,7 @@ export function AgentKnowledge() {
                   </div>
                   <p className="text-sm text-muted-foreground line-clamp-2">{item.content}</p>
                 </div>
-                <div className="flex items-center gap-1">
+                <div className="inline-flex flex-row flex-nowrap items-center gap-1">
                   <Button variant="ghost" size="icon" onClick={() => toggleActive(item)}>
                     <Switch checked={item.is_active} className="pointer-events-none" />
                   </Button>

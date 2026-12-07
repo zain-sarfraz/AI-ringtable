@@ -19,6 +19,8 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { getApiBase } from "@/lib/apiBase";
 import { getToken } from "@/lib/authStorage";
+import { formatCompactMoney } from "@/lib/currency";
+import { useCurrency } from "@/hooks/useCurrency";
 import { formatCurrency } from "@/lib/restaurant";
 import { cn } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
@@ -301,6 +303,7 @@ function MonthlyBarChart({
         "common",
         "superAdmin",
     ]);
+    const { currency } = useCurrency();
     if (!data || !data.length) {
         return (
             <div className="flex flex-col items-center justify-center h-48 text-muted-foreground text-sm gap-2">
@@ -391,9 +394,7 @@ function MonthlyBarChart({
                             fill: "hsl(var(--muted-foreground))",
                             fontSize: 10,
                         }}
-                        tickFormatter={(v) =>
-                            v >= 1000 ? `$${(v / 1000).toFixed(0)}k` : `$${v}`
-                        }
+                        tickFormatter={(v) => formatCompactMoney(v, currency, 0)}
                     />
                     <RechartsTooltip
                         content={<CustomTooltip />}
@@ -872,6 +873,7 @@ function RestaurantOrderOverviewChart({
     currency?: string;
 }) {
     const { t } = useTranslation(["dashboard", "orders", "common", "reports"]);
+    const { currency: contextCurrency } = useCurrency(currency);
     const [period, setPeriod] = useState<OrderGraphPeriod>("14d");
     const [viewMode, setViewMode] = useState<ChartViewMode>("both");
 
@@ -1184,9 +1186,7 @@ function RestaurantOrderOverviewChart({
                                     fontWeight: 600,
                                 }}
                                 tickFormatter={(v) =>
-                                    v >= 1000
-                                        ? `$${(v / 1000).toFixed(1)}k`
-                                        : `$${v}`
+                                    formatCompactMoney(v, contextCurrency, 1)
                                 }
                                 width={36}
                             />

@@ -1088,7 +1088,25 @@ export async function createPhoneOrder(knex, input) {
     knex("deals").where({ restaurant_id: effectiveMenuRestId, is_active: true }),
   ]);
 
-  const settings = await knex("restaurant_settings").where({ restaurant_id: targetRestaurantId }).first();
+  let settings = await knex("restaurant_settings").where({ restaurant_id: targetRestaurantId }).first();
+  // Inherit parent minimum order / tax / fees when branch settings are missing or min is unset
+  if ((!settings || Number(settings.min_order_amount || 0) <= 0) && targetRest?.parent_restaurant_id) {
+    const parentSettings = await knex("restaurant_settings")
+      .where({ restaurant_id: targetRest.parent_restaurant_id })
+      .first();
+    if (parentSettings) {
+      settings = settings
+        ? {
+            ...parentSettings,
+            ...settings,
+            min_order_amount:
+              Number(settings.min_order_amount || 0) > 0
+                ? settings.min_order_amount
+                : parentSettings.min_order_amount,
+          }
+        : parentSettings;
+    }
+  }
   const { filterAvailableDeals } = await import("./dealAvailability.js");
   const activeDeals = filterAvailableDeals(deals, new Date(), {
     currency: settings?.currency || targetRest?.currency,
@@ -1109,6 +1127,19 @@ export async function createPhoneOrder(knex, input) {
   }
 
   const subtotal = lines.reduce((s, l) => s + l.line_total, 0);
+
+  const minOrder = Number(settings?.min_order_amount || 0);
+  if (minOrder > 0 && subtotal < minOrder) {
+    const currency = String(settings?.currency || targetRest?.currency || "PKR").toUpperCase();
+    const err = new Error(
+      `Minimum order is ${minOrder} ${currency}. Current subtotal is ${subtotal}.`,
+    );
+    err.isBelowMinOrder = true;
+    err.minOrderAmount = minOrder;
+    err.subtotal = subtotal;
+    err.currency = currency;
+    throw err;
+  }
 
   const coupon = await applyCoupon(knex, {
     restaurantId: targetRestaurantId,

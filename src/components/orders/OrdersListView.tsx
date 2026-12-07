@@ -1293,7 +1293,7 @@ export function OrdersListView({ status = "all", title, description, icon }: Pro
                 isTransferRejected && "border-destructive/40 bg-destructive/[0.02]",
                 isTransferredOrder && !isIncomingTransferForMe && "border-primary/30 bg-primary/[0.01]"
               )}>
-                <CardContent className="p-3.5 sm:p-5">
+                <CardContent className="p-4 sm:p-5">
                   {/* Incoming Transfer Banner (HQ or any branch) */}
                   {isIncomingTransferForMe && (
                     <div className="mb-4 p-3.5 rounded-xl bg-gradient-to-r from-amber-500/15 via-primary/10 to-amber-500/5 border border-amber-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
@@ -1732,23 +1732,331 @@ export function OrdersListView({ status = "all", title, description, icon }: Pro
                       </div>
                     );
 
+                    const channel = !isStaffRole ? orderChannel(o.source, o.call_id) : null;
+                    const channelLabel = channel
+                      ? t(`orders:channel_${channel}`, ORDER_CHANNEL_LABELS[channel])
+                      : null;
+                    const statusLabel =
+                      o.fulfillment_type === "dine_in" && o.status === "out_for_delivery"
+                        ? t("orders:served", "Served")
+                        : getOrderStatusLabel(o.status);
+                    const createdLabel = `${formatDate(o.created_at, {
+                      month: "short",
+                      day: "numeric",
+                    })} · ${formatTime(o.created_at)}`;
+
+                    const detailsBtn = (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-11 min-w-0 flex-[0.9] rounded-xl border-border/80 bg-card text-sm font-semibold text-foreground shadow-none md:h-9 md:flex-none md:rounded-md"
+                        onClick={() => navigate(`/orders/${o.id}`)}
+                      >
+                        {t("orders:details", "Details")}
+                      </Button>
+                    );
+
+                    const primaryActionBtn = (() => {
+                      const solid =
+                        "h-11 min-w-0 flex-[1.1] rounded-xl text-sm font-semibold shadow-none md:h-9 md:flex-none md:rounded-md";
+                      if (!isStaffRole && o.status === "pending") {
+                        return (
+                          <Button size="sm" className={solid} onClick={() => confirmOrder(o)}>
+                            {t("orders:confirm", "Confirm")}
+                          </Button>
+                        );
+                      }
+                      if (!isStaffRole && o.status === "confirmed") {
+                        return (
+                          <Button
+                            size="sm"
+                            className={cn(solid, "bg-primary/90 hover:bg-primary")}
+                            onClick={() => updateStatus(o.sittingOrderIds, "preparing")}
+                          >
+                            {t("orders:startPrep", "Start prep")}
+                          </Button>
+                        );
+                      }
+                      if (
+                        (isKitchenRole || (!isStaffRole && !isKitchenRole)) &&
+                        o.status === "preparing"
+                      ) {
+                        return (
+                          <Button
+                            size="sm"
+                            className={solid}
+                            onClick={() => updateStatus(o.sittingOrderIds, "ready")}
+                          >
+                            {t("orders:ready", "Ready")}
+                          </Button>
+                        );
+                      }
+                      if (
+                        (isStaffRole || (!isKitchenRole && !isStaffRole)) &&
+                        o.status === "ready"
+                      ) {
+                        return (
+                          <Button
+                            size="sm"
+                            className={solid}
+                            onClick={() =>
+                              updateStatus(o.sittingOrderIds, "out_for_delivery")
+                            }
+                          >
+                            {o.fulfillment_type === "dine_in"
+                              ? t("orders:served", "Served")
+                              : t("orders:outForDelivery", "Out for delivery")}
+                          </Button>
+                        );
+                      }
+                      if (
+                        (isStaffRole || (!isKitchenRole && !isStaffRole)) &&
+                        o.status === "out_for_delivery"
+                      ) {
+                        return (
+                          <Button
+                            size="sm"
+                            className={cn(
+                              solid,
+                              "border-0 bg-emerald-100 text-emerald-800 hover:bg-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300 dark:hover:bg-emerald-500/30",
+                            )}
+                            onClick={() =>
+                              updateStatus(o.sittingOrderIds, "delivered", {
+                                delivered_at: new Date().toISOString(),
+                              })
+                            }
+                          >
+                            {o.fulfillment_type === "dine_in"
+                              ? t("orders:completed", "Completed")
+                              : t("orders:delivered", "Delivered")}
+                          </Button>
+                        );
+                      }
+                      return null;
+                    })();
+
+                    const secondaryActionBtns = (
+                      <>
+                        {isStaffRole &&
+                          o.status !== "delivered" &&
+                          o.status !== "cancelled" && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-9 min-w-[5.5rem] flex-1 gap-1.5 text-xs font-semibold md:flex-none"
+                              onClick={() => navigate(`/dashboard?add_to=${o.id}`)}
+                            >
+                              <UtensilsCrossed className="h-3.5 w-3.5" />
+                              {t("orders:addItems", "Add Items")}
+                            </Button>
+                          )}
+                        {!isStaffRole &&
+                          !isKitchenRole &&
+                          o.status === "pending" &&
+                          siblingBranches.some((b) => b.id !== o.restaurant_id) &&
+                          !(
+                            o.transfer_status === "pending" &&
+                            o.pending_transfer_to_restaurant_id
+                          ) && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-9 min-w-[5.5rem] flex-1 gap-1.5 border-primary/25 bg-primary/5 text-xs font-semibold text-primary hover:bg-primary/15 md:flex-none"
+                              onClick={() => {
+                                setOrderToTransfer(o);
+                                setTargetBranchId("");
+                                setTransferReason("");
+                                setTransferOpen(true);
+                              }}
+                              title="Transfer this order to another available location (before confirm only)"
+                            >
+                              <Building2 className="h-3.5 w-3.5" />
+                              <span>{t("orders:transfer", "Transfer")}</span>
+                            </Button>
+                          )}
+                        {canCancelOrder &&
+                          o.status !== "cancelled" &&
+                          o.status !== "delivered" && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-9 min-w-[5.5rem] flex-1 text-destructive md:flex-none"
+                              onClick={() => {
+                                if (confirm(t("orders:cancelOrder", "Cancel order?"))) {
+                                  updateStatus(o.sittingOrderIds, "cancelled");
+                                }
+                              }}
+                            >
+                              {t("orders:cancel", "Cancel")}
+                            </Button>
+                          )}
+                      </>
+                    );
+
                     return (
                       <>
-                        {/* Mobile: stacked */}
-                        <div className="space-y-3 md:hidden">
-                          {customerBlock}
-                          <div className="rounded-xl border border-border/60 bg-muted/15 p-2.5">
-                            {itemsChips}
+                        {/* Mobile: reference-style stacked card */}
+                        <div className="space-y-4 md:hidden">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0 space-y-0.5">
+                              <p className="truncate font-mono text-[15px] font-bold tracking-tight text-foreground">
+                                {o.order_number}
+                              </p>
+                              <p className="text-xs text-muted-foreground">{createdLabel}</p>
+                            </div>
+                            <div className="flex shrink-0 flex-col items-end gap-1.5">
+                              <Badge
+                                variant="outline"
+                                className={cn(
+                                  "rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
+                                  ORDER_STATUS_COLORS[o.status],
+                                )}
+                              >
+                                {statusLabel}
+                              </Badge>
+                              {channelLabel ? (
+                                <Badge
+                                  variant="outline"
+                                  className="rounded-full border-border/70 bg-muted/70 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground"
+                                >
+                                  {channelLabel}
+                                </Badge>
+                              ) : null}
+                            </div>
                           </div>
-                          <div className="flex flex-col gap-3 border-t border-border/50 pt-3">
-                            {priceBlock}
-                            <div className="flex w-full flex-wrap gap-2">
-                              {actionButtons}
+
+                          {(isTransferPendingOutbound ||
+                            isTransferredOrder ||
+                            o.fulfillment_type === "dine_in" ||
+                            o.sittingCount > 1) && (
+                            <div className="flex flex-wrap gap-1.5">
+                              {isTransferPendingOutbound && (
+                                <Badge
+                                  variant="outline"
+                                  className="border-amber-500/40 bg-amber-500/15 text-[10px] font-bold text-amber-700 dark:text-amber-400"
+                                >
+                                  {t("orders:pendingAcceptance", "Pending Acceptance")}
+                                </Badge>
+                              )}
+                              {isTransferredOrder && (
+                                <Badge
+                                  variant="outline"
+                                  className="border-primary/30 bg-primary/15 text-[10px] font-bold text-primary"
+                                >
+                                  {o.transferred_from_restaurant_id &&
+                                  restaurantsMap[o.transferred_from_restaurant_id]
+                                    ? t("orders:transferredFromShort", "From {{name}}", {
+                                        name: restaurantsMap[o.transferred_from_restaurant_id],
+                                      })
+                                    : t("orders:transferred", "Transferred")}
+                                </Badge>
+                              )}
+                              {o.fulfillment_type === "dine_in" && (
+                                <Badge
+                                  variant="outline"
+                                  className="border-purple-500/30 bg-purple-500/15 text-[10px] font-bold text-purple-700 dark:text-purple-300"
+                                >
+                                  Dine-In
+                                  {o.table_number ? ` · Table ${o.table_number}` : ""}
+                                </Badge>
+                              )}
+                              {o.sittingCount > 1 && (
+                                <Badge
+                                  variant="outline"
+                                  className="border-amber-500/30 bg-amber-500/15 text-[10px] font-bold text-amber-800 dark:text-amber-300"
+                                >
+                                  {o.sittingCount} orders
+                                </Badge>
+                              )}
+                            </div>
+                          )}
+
+                          <div className="space-y-2">
+                            <div className="flex min-w-0 items-center gap-2 text-sm font-medium text-foreground">
+                              <User className="h-4 w-4 shrink-0 text-muted-foreground" />
+                              <span className="truncate">
+                                {o.customer_name ||
+                                  t("orders:guestCustomer", "Guest Customer")}
+                              </span>
+                            </div>
+                            {o.delivery_address ? (
+                              <div className="flex min-w-0 items-start gap-2 text-sm text-foreground/90">
+                                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                                <span className="line-clamp-2 break-words">
+                                  {o.delivery_address}
+                                </span>
+                              </div>
+                            ) : null}
+                            {driver ? (
+                              <div className="flex items-center gap-2 text-xs font-medium text-amber-700 dark:text-amber-400">
+                                <Truck className="h-3.5 w-3.5 shrink-0" />
+                                <span>
+                                  {t("orders:driverLabel", "Driver:")}{" "}
+                                  <strong>{driver.full_name}</strong>
+                                </span>
+                              </div>
+                            ) : null}
+                          </div>
+
+                          <div className="space-y-2.5">
+                            <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                              {t("orders:orderItems", "Order Items")} ({its.length})
+                            </p>
+                            <div className="space-y-2">
+                              {its.length > 0 ? (
+                                its.map((item) => {
+                                  const { baseName } = parseItemLabel(item);
+                                  return (
+                                    <div
+                                      key={item.id}
+                                      className="flex items-start justify-between gap-3 text-sm"
+                                    >
+                                      <span className="min-w-0 font-semibold text-foreground">
+                                        <span className="text-muted-foreground">
+                                          {item.quantity}×{" "}
+                                        </span>
+                                        {baseName}
+                                      </span>
+                                      <span className="shrink-0 font-medium text-foreground/90">
+                                        {formatCurrency(item.line_total)}
+                                      </span>
+                                    </div>
+                                  );
+                                })
+                              ) : (
+                                <p className="text-xs italic text-muted-foreground">
+                                  {t("orders:noNotes", "No items recorded")}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex items-end justify-between gap-3 border-t border-border/60 pt-3">
+                            <span className="text-xl font-bold tracking-tight text-foreground">
+                              {formatCurrency(o.total_amount)}
+                            </span>
+                            <span className="pb-0.5 text-xs font-medium text-muted-foreground">
+                              {t("orders:orderTotal", "Order Total")}
+                            </span>
+                          </div>
+
+                          <div className="space-y-2">
+                            <div
+                              className={cn(
+                                "flex gap-2.5",
+                                !primaryActionBtn && "[&>button]:flex-1",
+                              )}
+                            >
+                              {detailsBtn}
+                              {primaryActionBtn}
+                            </div>
+                            <div className="flex w-full flex-wrap gap-2 empty:hidden">
+                              {secondaryActionBtns}
                             </div>
                           </div>
                         </div>
 
-                        {/* Tablet / Laptop / Laptop-L: 3-column horizontal */}
+                        {/* Tablet / Laptop: 3-column horizontal */}
                         <div className="hidden md:flex md:items-center md:justify-between md:gap-4 lg:gap-6">
                           <div className="w-[240px] shrink-0 lg:w-[280px] xl:w-80">
                             {customerBlock}

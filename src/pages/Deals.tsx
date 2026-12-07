@@ -545,24 +545,26 @@ export default function Deals() {
                       )}
                     </td>
                     <td className="p-2 align-middle">
-                      <Button size="sm" variant="ghost" onClick={() => { setEditDeal(d); setDealDialog(true); }}><Pencil className="h-3.5 w-3.5" /></Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={async () => {
-                          if (!confirm(t("common:confirmDelete", "Delete?"))) return;
-                          let q = supabase.from("deals").delete().eq("id", d.id);
-                          if (!isSuperAdmin) q = q.eq("restaurant_id", restaurantId);
-                          const { error } = await q;
-                          if (error) toast({ variant: "destructive", title: t("common:error", "Failed"), description: (error as any)?.message || "Failed to delete deal" });
-                          else {
-                            void load();
-                            if (restaurantId) void syncRestaurantMenuToVoiceAgent(restaurantId);
-                          }
-                        }}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
+                      <div className="inline-flex flex-row flex-nowrap items-center gap-0.5">
+                        <Button size="sm" variant="ghost" onClick={() => { setEditDeal(d); setDealDialog(true); }}><Pencil className="h-3.5 w-3.5" /></Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={async () => {
+                            if (!confirm(t("common:confirmDelete", "Delete?"))) return;
+                            let q = supabase.from("deals").delete().eq("id", d.id);
+                            if (!isSuperAdmin) q = q.eq("restaurant_id", restaurantId);
+                            const { error } = await q;
+                            if (error) toast({ variant: "destructive", title: t("common:error", "Failed"), description: (error as any)?.message || "Failed to delete deal" });
+                            else {
+                              void load();
+                              if (restaurantId) void syncRestaurantMenuToVoiceAgent(restaurantId);
+                            }
+                          }}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 );

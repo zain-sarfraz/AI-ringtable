@@ -17,7 +17,7 @@ async function run() {
         address text,
         phone text,
         email text,
-        currency text NOT NULL DEFAULT 'USD',
+        currency text NOT NULL DEFAULT 'PKR',
         tax_rate numeric(5,2) NOT NULL DEFAULT 0,
         delivery_fee numeric(10,2) NOT NULL DEFAULT 0,
         min_order_amount numeric(10,2) NOT NULL DEFAULT 0,

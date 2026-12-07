@@ -414,6 +414,15 @@ export default function Order() {
   const tax = useMemo(() => subtotal * ((settings?.tax_rate || 0) / 100), [subtotal, settings]);
   const deliveryFee = fulfillmentType === "delivery" ? Number(settings?.delivery_fee || 0) : 0;
   const total = subtotal + tax + deliveryFee;
+  const minOrderAmount = Number(settings?.min_order_amount || 0);
+  const belowMinOrder =
+    fulfillmentType !== "dine_in" &&
+    minOrderAmount > 0 &&
+    cart.length > 0 &&
+    subtotal < minOrderAmount;
+  const minOrderMessage = belowMinOrder
+    ? `Minimum order is ${formatCurrency(minOrderAmount, settings?.currency)}. Add ${formatCurrency(minOrderAmount - subtotal, settings?.currency)} more to place your order.`
+    : null;
 
   const isOpenNow = useMemo(() => {
     if (!hours.length) return true; // default open if no hours set
@@ -594,8 +603,14 @@ export default function Order() {
         "We need your location for delivery. Use “Use my location” or enter a full address / drop a pin on the map.",
       );
     }
-    if (settings && Number(settings.min_order_amount || 0) > 0 && subtotal < Number(settings.min_order_amount) && !isDineIn) {
-      return toast.error(`Minimum order amount is ${formatCurrency(settings.min_order_amount, settings.currency)}. Orders below this amount cannot be placed.`);
+    if (
+      !isDineIn &&
+      Number(settings?.min_order_amount || 0) > 0 &&
+      subtotal < Number(settings?.min_order_amount || 0)
+    ) {
+      return toast.error(
+        `Minimum order is ${formatCurrency(settings!.min_order_amount, settings?.currency)}. Add ${formatCurrency(Number(settings!.min_order_amount) - subtotal, settings?.currency)} more to place your order.`,
+      );
     }
     setSubmitting(true);
     try {
@@ -1051,6 +1066,19 @@ export default function Order() {
                   <span>{t("ordering:total", "Total")}</span>
                   <span>{formatCurrency(total, settings?.currency)}</span>
                 </div>
+                {minOrderAmount > 0 && fulfillmentType !== "dine_in" && (
+                  <div
+                    className={`rounded-lg px-3 py-2 text-xs font-medium ${
+                      belowMinOrder
+                        ? "bg-amber-500/15 text-amber-800 dark:text-amber-200 border border-amber-500/30"
+                        : "bg-muted text-muted-foreground"
+                    }`}
+                  >
+                    {belowMinOrder
+                      ? minOrderMessage
+                      : `Minimum order: ${formatCurrency(minOrderAmount, settings?.currency)}`}
+                  </div>
+                )}
               </div>
 
               {/* Fulfillment Switch & Customer Details */}
@@ -1250,10 +1278,15 @@ export default function Order() {
                   disabled={
                     submitting ||
                     cart.length === 0 ||
+                    belowMinOrder ||
                     (fulfillmentType === "delivery" && deliveryCheck.status === "unavailable")
                   }
                 >
-                  {submitting ? t("ordering:processingOrder", "Placing order…") : `${t("ordering:placeOrder", "Place order")} — ${formatCurrency(total, settings?.currency)}`}
+                  {submitting
+                    ? t("ordering:processingOrder", "Placing order…")
+                    : belowMinOrder
+                      ? `Min. ${formatCurrency(minOrderAmount, settings?.currency)} required`
+                      : `${t("ordering:placeOrder", "Place order")} — ${formatCurrency(total, settings?.currency)}`}
                 </Button>
               </div>
             </CardContent>

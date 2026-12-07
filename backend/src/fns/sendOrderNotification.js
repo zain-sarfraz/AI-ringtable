@@ -1,10 +1,10 @@
 import { getKnex } from "../db.js";
 
-function fmt(n, currency = "USD") {
+function fmt(n, currency = "PKR") {
   try {
     return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(n);
   } catch {
-    return `$${n.toFixed(2)}`;
+    return `${currency} ${Number(n || 0).toFixed(2)}`;
   }
 }
 
@@ -66,7 +66,7 @@ export async function sendOrderNotification(req, res) {
         const items = await knex("order_items").where({ order_id: row.order_id });
         const settings = await knex("restaurant_settings").where({ restaurant_id: order.restaurant_id }).first();
         const restaurantName = settings?.name || "Restaurant";
-        const currency = settings?.currency || "USD";
+        const currency = settings?.currency || "PKR";
         const trackUrl = `${baseUrl}/track/${order.tracking_code}`;
 
         if (row.channel === "email" && row.event === "confirmed") {
