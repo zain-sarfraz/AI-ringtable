@@ -20,6 +20,7 @@ import {
     CreditCard,
     Globe,
     Loader2,
+    MapPin,
     Phone,
     Plus,
     Printer,
@@ -114,6 +115,7 @@ export function PosTerminal({
     const [selectedTableId, setSelectedTableId] = useState<string>("");
     const [customerName, setCustomerName] = useState("Walk-in Guest");
     const [customerPhone, setCustomerPhone] = useState("");
+    const [deliveryAddress, setDeliveryAddress] = useState("");
     const [paymentMethod, setPaymentMethod] = useState<
         "cash" | "card" | "online" | "split" | "unpaid"
     >("cash");
@@ -220,6 +222,7 @@ export function PosTerminal({
         setSplitOnline("");
         setDiscountAmount("0");
         setOrderNotes("");
+        setDeliveryAddress("");
     };
 
     // Calculations
@@ -272,6 +275,33 @@ export function PosTerminal({
             });
             return;
         }
+        if (fulfillmentType === "delivery") {
+            const name = customerName.trim();
+            if (!name || /^walk-?in(\s+guest)?$/i.test(name)) {
+                toast({
+                    variant: "destructive",
+                    title: "Name Required",
+                    description: "Enter customer name for delivery orders.",
+                });
+                return;
+            }
+            if (!customerPhone.trim()) {
+                toast({
+                    variant: "destructive",
+                    title: "Phone Required",
+                    description: "Enter customer phone number for delivery orders.",
+                });
+                return;
+            }
+            if (!deliveryAddress.trim()) {
+                toast({
+                    variant: "destructive",
+                    title: "Address Required",
+                    description: "Enter delivery address before completing the sale.",
+                });
+                return;
+            }
+        }
 
         setSubmitting(true);
         try {
@@ -311,6 +341,10 @@ export function PosTerminal({
                     restaurant_id: restaurantId,
                     customer_name: customerName.trim() || "Walk-in Guest",
                     customer_phone: customerPhone.trim() || undefined,
+                    delivery_address:
+                        fulfillmentType === "delivery"
+                            ? deliveryAddress.trim()
+                            : undefined,
                     fulfillment_type: fulfillmentType,
                     table_id: selectedTable?.id || null,
                     table_number: selectedTable?.table_number || null,
@@ -347,6 +381,8 @@ export function PosTerminal({
                 date: order.created_at,
                 customer_name: order.customer_name,
                 customer_phone: customerPhone,
+                delivery_address:
+                    fulfillmentType === "delivery" ? deliveryAddress.trim() : undefined,
                 fulfillment_type: order.fulfillment_type,
                 table_number: order.table_number,
                 payment_method: order.payment_method,
@@ -588,7 +624,12 @@ export function PosTerminal({
                         </button>
                         <button
                             type="button"
-                            onClick={() => setFulfillmentType("delivery")}
+                            onClick={() => {
+                                setFulfillmentType("delivery");
+                                if (/^walk-?in(\s+guest)?$/i.test(customerName.trim())) {
+                                    setCustomerName("");
+                                }
+                            }}
                             className={cn(
                                 "py-1.5 text-xs font-bold rounded-lg transition-all",
                                 fulfillmentType === "delivery"
@@ -633,26 +674,51 @@ export function PosTerminal({
                         <div className="relative">
                             <User className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
                             <Input
-                                placeholder="Guest name"
+                                placeholder={
+                                    fulfillmentType === "delivery"
+                                        ? "Customer name *"
+                                        : "Guest name"
+                                }
                                 value={customerName}
                                 onChange={(e) =>
                                     setCustomerName(e.target.value)
                                 }
                                 className="pl-8 h-7 text-xs bg-background"
+                                required={fulfillmentType === "delivery"}
                             />
                         </div>
                         <div className="relative">
                             <Phone className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
                             <Input
-                                placeholder="Phone (optional)"
+                                placeholder={
+                                    fulfillmentType === "delivery"
+                                        ? "Phone *"
+                                        : "Phone (optional)"
+                                }
                                 value={customerPhone}
                                 onChange={(e) =>
                                     setCustomerPhone(e.target.value)
                                 }
                                 className="pl-8 h-7 text-xs bg-background"
+                                required={fulfillmentType === "delivery"}
                             />
                         </div>
                     </div>
+
+                    {fulfillmentType === "delivery" && (
+                        <div className="relative">
+                            <MapPin className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                            <Input
+                                placeholder="Delivery address *"
+                                value={deliveryAddress}
+                                onChange={(e) =>
+                                    setDeliveryAddress(e.target.value)
+                                }
+                                className="pl-8 h-8 text-xs bg-background"
+                                required
+                            />
+                        </div>
+                    )}
                 </div>
 
                 {/* Cart Item List */}

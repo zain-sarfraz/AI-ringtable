@@ -16,6 +16,7 @@ export interface ReceiptData {
     date: string | Date;
     customer_name?: string;
     customer_phone?: string;
+    delivery_address?: string;
     fulfillment_type?: string;
     table_number?: string | null;
     payment_method?: string;
@@ -189,6 +190,26 @@ export function PosReceiptModal({
                                     </span>
                                     <span className="truncate max-w-[160px]">
                                         {receipt.customer_name}
+                                    </span>
+                                </div>
+                            )}
+                            {receipt.customer_phone && (
+                                <div className="flex justify-between gap-2">
+                                    <span className="text-gray-600 shrink-0">
+                                        Phone:
+                                    </span>
+                                    <span className="truncate max-w-[160px]">
+                                        {receipt.customer_phone}
+                                    </span>
+                                </div>
+                            )}
+                            {receipt.delivery_address && (
+                                <div className="flex justify-between gap-2">
+                                    <span className="text-gray-600 shrink-0">
+                                        Address:
+                                    </span>
+                                    <span className="text-right max-w-[180px]">
+                                        {receipt.delivery_address}
                                     </span>
                                 </div>
                             )}

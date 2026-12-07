@@ -1053,6 +1053,7 @@ router.post("/checkout", optionalAuth, requireAuth, async (req, res) => {
     restaurant_id,
     customer_name = "Walk-in Customer",
     customer_phone = "",
+    delivery_address = "",
     fulfillment_type = "dine_in",
     table_id,
     table_number,
@@ -1075,6 +1076,20 @@ router.post("/checkout", optionalAuth, requireAuth, async (req, res) => {
   }
   if (!Array.isArray(lines) || lines.length === 0) {
     return res.status(400).json({ error: "Cart is empty. Please add items to checkout." });
+  }
+
+  const fulfillmentNorm = String(fulfillment_type || "dine_in").toLowerCase();
+  if (fulfillmentNorm === "delivery") {
+    const nameTrim = String(customer_name || "").trim();
+    if (!nameTrim || /^walk-?in(\s+(guest|customer))?$/i.test(nameTrim)) {
+      return res.status(400).json({ error: "Customer name is required for delivery orders." });
+    }
+    if (!String(customer_phone || "").trim()) {
+      return res.status(400).json({ error: "Phone number is required for delivery orders." });
+    }
+    if (!String(delivery_address || "").trim()) {
+      return res.status(400).json({ error: "Delivery address is required for delivery orders." });
+    }
   }
 
   const knex = getKnex();
@@ -1219,9 +1234,11 @@ router.post("/checkout", optionalAuth, requireAuth, async (req, res) => {
       customer_name: customer_name ? String(customer_name).trim() : "Walk-in Guest",
       customer_phone: customer_phone ? String(customer_phone).trim() : (table_number ? `Table ${table_number}` : "Walk-in"),
       fulfillment_type: fulfillment_type || "dine_in",
-      delivery_address: fulfillment_type === "dine_in"
+      delivery_address: fulfillmentNorm === "dine_in"
         ? `Table ${table_number || "Counter"}`
-        : (fulfillment_type === "pickup" ? "Counter Pickup" : "Delivery"),
+        : fulfillmentNorm === "pickup"
+          ? "Counter Pickup"
+          : String(delivery_address).trim(),
       table_id: table_id && isValidUUID(table_id) ? table_id : null,
       taken_by: req.user?.id || null,
       notes: notes ? String(notes).trim() : null,
@@ -1301,6 +1318,7 @@ router.post("/checkout", optionalAuth, requireAuth, async (req, res) => {
         date: order.created_at,
         customer_name: order.customer_name,
         customer_phone: order.customer_phone,
+        delivery_address: order.delivery_address,
         fulfillment_type: order.fulfillment_type,
         table_number: table_number || null,
         payment_method: order.payment_method,
